@@ -2,9 +2,11 @@
 
 [English](#english) · [中文](#中文) · [Gallery / 在线展示](https://s-yuan137.github.io/volvis/)
 
-## Highlights / 亮点
+[![MHD clump with magnetic streamlines in the VolVis viewer / VolVis 中的 MHD 团块与磁感线](docs/images/clump-preview.webp)](https://s-yuan137.github.io/volvis/Clump.html)
 
-**Try the interactive MHD core and clump examples in your browser. 在浏览器中体验 MHD core 和 clump 的交互式渲染。** [Open the VolVis Gallery / 打开在线展示](https://s-yuan137.github.io/volvis/)
+**Rotate the clump, play its evolution, and edit opacity in your browser.** 旋转团块、播放演化、实时调整不透明度。[Explore Clump in 3D / 打开交互演示](https://s-yuan137.github.io/volvis/Clump.html)
+
+## Highlights / 亮点
 
 | Feature | 特点 |
 | --- | --- |
