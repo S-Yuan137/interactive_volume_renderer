@@ -2,6 +2,17 @@
 
 [English](#english) · [中文](#中文) · [Gallery / 在线展示](https://s-yuan137.github.io/volvis/)
 
+## Highlights / 亮点
+
+**Try the interactive MHD core and clump examples in your browser. 在浏览器中体验 MHD core 和 clump 的交互式渲染。** [Open the VolVis Gallery / 打开在线展示](https://s-yuan137.github.io/volvis/)
+
+| Feature | 特点 |
+| --- | --- |
+| **Interactive 3D and time playback.** Rotate and zoom freely, scrub through snapshots, and inspect magnetic field lines alongside the density. | **交互式三维与时间演化。** 自由旋转、缩放和拖动时间轴，同步查看密度与磁感线。 |
+| **Real-time opacity editing.** Drag the density–opacity curve and change colormaps in the browser. Changes appear immediately without rebaking. | **实时自定义不透明度。** 在浏览器拖动密度–不透明度曲线，实时查看效果，也可随时切换色图，无需重新烘焙。 |
+| **Bake once for faster browsing.** Precompute volume atlases, lookup textures and magnetic streamlines. The browser streams the WebM and renders the volume from your chosen viewpoint. Sparse bricks reduce atlas size for sparsely occupied volumes. | **预烘焙减少浏览端开销。** 提前生成体数据图集、查找纹理和磁感线。浏览器流式解码 WebM，并按当前视角渲染。稀疏砖块可缩小低占据率数据的图集。 |
+| **Portable and easy to share.** Host the bundle on a static site or pack the viewer and data into one HTML file that opens offline. | **便携易分享。** 可部署到静态网站，也可把查看器和数据打包成一个 HTML 文件，离线打开。 |
+
 ## English
 
 Turn a time series of MHD subcubes into a browser viewer with interactive density rendering and magnetic streamlines. Supply native-size NumPy subcubes or CoreFinder `CoreCube` pickles. The pipeline aligns them in a common XYZ canvas, computes field lines, and writes a VP9 WebM scalar atlas, PNG lookup textures, JSON metadata, and a WebGL 2 viewer. The viewer supports playback, timeline scrubbing, camera controls, editable opacity, and density and magnetic colormaps.
