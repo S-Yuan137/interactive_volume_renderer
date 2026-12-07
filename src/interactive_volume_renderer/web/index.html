@@ -1,0 +1,3762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>Interactive Volume Renderer</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; overflow: hidden; background: #080a10; }
+    body.controls-hidden #info,
+    body.controls-hidden #opacityEditor,
+    body.controls-hidden #fieldControl,
+    body.controls-hidden #diagnostics,
+    body.controls-hidden #playbackControl { display: none; }
+    body.vr-mode:fullscreen #info,
+    body.vr-mode:fullscreen #opacityEditor,
+    body.vr-mode:fullscreen #fieldControl,
+    body.vr-mode:fullscreen #diagnostics,
+    body.vr-mode:fullscreen #playbackControl,
+    body.vr-mode:fullscreen .scalarBar { display: none !important; }
+    #info {
+      position: fixed; z-index: 2; top: 10px; left: 50%; transform: translateX(-50%);
+      color: #bbc2ce; font: 12px/1.8 ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-align: center; text-shadow: 0 1px 3px #000; pointer-events: none;
+      white-space: nowrap;
+    }
+    #diagnostics {
+      position: fixed; z-index: 2; right: 14px; bottom: 88px; max-width: 280px;
+      padding: 7px 10px; border: 1px solid #ffffff20; border-radius: 8px;
+      background: #10141ddd; color: #cbd1dc;
+      font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      backdrop-filter: blur(5px);
+    }
+    #diagnostics summary, #opacityEditor summary, #fieldControl summary, #playbackControl summary {
+      cursor: pointer; user-select: none; color: #dce1e9;
+    }
+    .panelBody { margin-top: 7px; padding-top: 7px; border-top: 1px solid #ffffff18; }
+    #performance { margin-top: 7px; padding-top: 7px; border-top: 1px solid #ffffff18; color: #9ea8b8; overflow-wrap: anywhere; }
+    #opacityEditor {
+      position: fixed; z-index: 3; right: 14px; top: 14px; width: 292px;
+      padding: 10px; border: 1px solid #ffffff20; border-radius: 9px;
+      background: #10141ddd; color: #cbd1dc;
+      font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      backdrop-filter: blur(5px);
+    }
+    #opacityEditor:not([open]) { width: auto; }
+    #opacityHeader, #opacityFooter { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #opacityHeader { margin-bottom: 6px; }
+    #opacityHeader strong { color: #f1f3f7; font-weight: 600; }
+    #opacitySummary { color: #91a1b8; }
+    #opacityCurve {
+      display: block; width: 270px; height: 138px; border: 1px solid #ffffff25;
+      border-radius: 6px; background: #080b12; cursor: crosshair; touch-action: none;
+    }
+    #opacityFooter { margin-top: 6px; color: #8997aa; font-size: 10px; }
+    #opacityReset, #opacityPreset, #volumeColormap, #fieldColormap,
+    #exportSettings, #importSettings {
+      border: 1px solid #ffffff2c; border-radius: 5px; background: #1a2130;
+      color: #e1e5ec; font: inherit; padding: 3px 8px; cursor: pointer;
+    }
+    #settingsIO { display: flex; gap: 6px; margin-top: 7px; }
+    #settingsIO button { flex: 1; }
+    #fieldControl {
+      position: fixed; z-index: 2; left: 14px; top: 14px; min-width: 220px;
+      padding: 9px 11px; border: 1px solid #ffffff20; border-radius: 8px;
+      background: #10141ddd; color: #cbd1dc;
+      font: 11px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace;
+      backdrop-filter: blur(5px);
+    }
+    #fieldControl:not([open]) { min-width: 0; }
+    #fieldControl label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    #fieldControl select { max-width: 112px; }
+    .scalarBar {
+      display: none; position: fixed; z-index: 2; left: 14px; width: 236px;
+      padding: 9px 11px 7px; border: 1px solid #ffffff20; border-radius: 8px;
+      background: #10141ddd; color: #d9dee7;
+      font: 10px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+      backdrop-filter: blur(5px); pointer-events: none;
+    }
+    #scalarBar { bottom: 112px; }
+    #fieldScalarBar { bottom: 182px; }
+    .scalarTitle { margin-bottom: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .scalarGradient { display: block; width: 100%; height: 13px; border: 1px solid #ffffff24; }
+    .scalarTicks { display: flex; justify-content: space-between; margin-top: 3px; color: #aeb7c6; }
+    .scalarTicks span { flex: 1; text-align: center; }
+    .scalarTicks span:first-child { text-align: left; }
+    .scalarTicks span:last-child { text-align: right; }
+    #playbackControl {
+      position: fixed; z-index: 3; left: 50%; bottom: 12px; transform: translateX(-50%);
+      width: min(780px, calc(100vw - 28px)); box-sizing: border-box;
+      padding: 8px 11px 7px; border: 1px solid #ffffff25; border-radius: 9px;
+      background: #10141dea; color: #cbd1dc;
+      font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      backdrop-filter: blur(6px);
+    }
+    #playbackControl:not([open]) { width: auto; }
+    #timeline { display: block; width: 100%; margin: 0; cursor: pointer; }
+    #viewControl { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 5px; }
+    #viewMode { min-width: 180px; }
+    #timelineRow {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; min-width: 0; margin-top: 4px;
+    }
+    #timelineValue { color: #e1e5ec; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #speedControl { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+    #speedControl button, #playbackRate, #viewMode {
+      height: 24px; border: 1px solid #ffffff2c; border-radius: 5px;
+      background: #1a2130; color: #e1e5ec; font: inherit;
+    }
+    #speedControl button { width: 27px; padding: 0; cursor: pointer; font-size: 15px; }
+    #playbackRate { min-width: 72px; padding: 0 5px; cursor: pointer; }
+    #presentationControl { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 7px; }
+    #presentationControl label { display: flex; align-items: center; gap: 7px; }
+    #presentationMode, #fullscreenButton {
+      height: 24px; border: 1px solid #ffffff2c; border-radius: 5px;
+      background: #1a2130; color: #e1e5ec; font: inherit; cursor: pointer;
+    }
+    #stereoDepth { width: 105px; }
+    #stereoDepthControl[hidden] { display: none; }
+    @media (max-width: 560px) {
+      #playbackControl { width: calc(100vw - 16px); bottom: 8px; }
+      #diagnostics { right: 8px; bottom: 108px; }
+      .scalarBar { left: 8px; width: min(236px, calc(100vw - 36px)); }
+      #scalarBar { bottom: 108px; }
+      #fieldScalarBar { bottom: 178px; }
+      #opacityEditor { right: 8px; width: 250px; }
+      #opacityCurve { width: 228px; }
+      #fieldControl { left: 8px; top: 8px; }
+    }
+  </style>
+</head>
+<body tabindex="-1">
+<div id="info">
+  drag · scroll · <b>space</b> pause · <b>−/+</b> speed · <b>1/2/3</b> axis views · <b>0</b> spin · <b>R</b> reset<br>
+  <b>F</b> field · <b>S</b> seeds · <b>B/K</b> canvas/subcube bounds · <b>O</b> opacity · <b>H</b> hide controls · <b>V</b> stereo<br>
+  <span id="status">loading volume_config.json…</span>
+</div>
+<details id="opacityEditor" aria-label="Opacity controls" open>
+  <summary>opacity</summary>
+  <div class="panelBody">
+    <div id="opacityHeader"><strong>opacity curve</strong><select id="opacityPreset" aria-label="Opacity preset">
+      <option value="sigmoid_3">PyVista sigmoid_3 · diffuse</option>
+      <option value="sigmoid_5">PyVista sigmoid_5 · balanced</option>
+      <option value="sigmoid">PyVista sigmoid · contrast</option>
+      <option value="linear">PyVista linear</option>
+      <option value="onion_shells" selected>onion shells</option>
+      <option value="custom">custom · saved</option>
+    </select></div>
+    <canvas id="opacityCurve" width="270" height="138" title="Drag points; double-click to add; right-click an interior point to remove."></canvas>
+    <div id="opacityFooter"><span id="opacitySummary">density → optical opacity</span><button id="opacityReset" type="button">reset</button></div>
+    <label><span>density colormap</span><select id="volumeColormap"><option value="magma">magma</option><option value="viridis">viridis</option><option value="inferno">inferno</option><option value="plasma">plasma</option><option value="turbo" selected>turbo</option><option value="gray">gray</option></select></label>
+    <div id="settingsIO"><button id="exportSettings" type="button">export config</button><button id="importSettings" type="button">import config</button></div>
+    <input id="importSettingsFile" type="file" accept="application/json,.json" hidden>
+  </div>
+</details>
+<details id="fieldControl" aria-label="Magnetic field controls" open>
+  <summary>magnetic field and bounds</summary>
+  <div class="panelBody">
+    <label><span>B-field streamlines · z-up</span><input id="streamlineToggle" type="checkbox" checked></label>
+    <label><span>seed points</span><input id="seedToggle" type="checkbox"></label>
+    <label><span>B colormap</span><select id="fieldColormap"><option value="viridis">viridis</option><option value="plasma">plasma</option><option value="turbo" selected>turbo</option><option value="coolwarm">coolwarm</option><option value="gray">gray</option></select></label>
+    <label><span>canvas3d evolution AABB</span><input id="canvasBoundsToggle" type="checkbox" checked></label>
+    <label><span>current subcube bounds</span><input id="coreBoundsToggle" type="checkbox" checked></label>
+    <div title="Unit vector from the world origin (0, 0, 0) toward the camera.">LOS vector <span id="losVector">—</span></div>
+  </div>
+</details>
+<details id="diagnostics">
+  <summary title="Decode and rendering measurements for troubleshooting.">diagnostics</summary>
+  <div id="performance">measuring render FPS…</div>
+</details>
+<div id="scalarBar" class="scalarBar" aria-label="density colour scale">
+  <div id="scalarTitle" class="scalarTitle"></div>
+  <canvas id="scalarGradient" class="scalarGradient" width="256" height="13"></canvas>
+  <div id="scalarTicks" class="scalarTicks"><span></span><span></span><span></span><span></span><span></span></div>
+</div>
+<div id="fieldScalarBar" class="scalarBar" aria-label="magnetic field colour scale">
+  <div id="fieldScalarTitle" class="scalarTitle">|B| · code units</div>
+  <canvas id="fieldScalarGradient" class="scalarGradient" width="256" height="13"></canvas>
+  <div id="fieldScalarTicks" class="scalarTicks"><span></span><span></span><span></span><span></span><span></span></div>
+</div>
+<details id="playbackControl" aria-label="Animation playback controls" open>
+  <summary>playback</summary>
+  <div class="panelBody">
+    <div id="presentationControl">
+      <button id="presentationMode" type="button" aria-pressed="false" title="Toggle side-by-side binocular viewing (keyboard: V).">VR mode: off</button>
+      <label id="stereoDepthControl" hidden title="Eye separation as a percentage of the fitted viewing distance; zero removes binocular disparity."><span>depth</span><input id="stereoDepth" type="range" min="0" max="8" step="0.25" value="3" aria-label="Stereo depth"><output id="stereoDepthValue" for="stereoDepth">3%</output></label>
+      <button id="fullscreenButton" type="button" title="In VR, fullscreen hides overlays. Press Escape to return to the controls.">fullscreen</button>
+    </div>
+    <label id="viewControl"><span>evolution view</span><select id="viewMode" aria-label="Evolution view"></select></label>
+    <input id="timeline" type="range" min="0" max="1" step="1" value="0" aria-label="Animation frame" disabled>
+    <div id="timelineRow">
+      <output id="timelineValue" for="timeline">frame 1 / 1 · 0.00 s</output>
+      <div id="speedControl" title="Displayed speed; 1× equals the former displayed 0.75× speed. Keyboard −/+ changes one 0.25× step.">
+        <span>speed</span>
+        <button id="speedDown" type="button" aria-label="Decrease playback speed" disabled>−</button>
+        <select id="playbackRate" aria-label="Playback speed" disabled>
+          <option value="0.5">0.50×</option>
+          <option value="1" selected>1.00×</option>
+          <option value="2">2.00×</option>
+        </select>
+        <button id="speedUp" type="button" aria-label="Increase playback speed" disabled>+</button>
+      </div>
+    </div>
+  </div>
+</details>
+<video id="vid" muted playsinline crossorigin="anonymous" style="display:none"></video>
+
+<script>
+(() => {
+  const setBootstrapError = message => {
+    const label = document.getElementById('status');
+    if (label) label.textContent = `⚠ ${message}`;
+  };
+  window.addEventListener('error', event => {
+    if (event.target instanceof HTMLScriptElement) {
+      setBootstrapError(`could not load viewer module: ${event.target.src || 'inline module'}`);
+      return;
+    }
+    setBootstrapError(event.message || 'viewer script failed during startup');
+  }, true);
+  window.addEventListener('unhandledrejection', event => {
+    const reason = event.reason;
+    setBootstrapError(reason?.message || String(reason || 'viewer startup promise was rejected'));
+  });
+})();
+</script>
+<script type="importmap">
+{ "imports": {
+    "three": "./vendor/three.module.min.js",
+    "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const status = document.getElementById('status');
+status.textContent = 'loading viewer configuration…';
+const performanceLabel = document.getElementById('performance');
+const primaryVideo = document.getElementById('vid');
+let vid = primaryVideo;
+const opacityCanvas = document.getElementById('opacityCurve');
+const opacityEditor = document.getElementById('opacityEditor');
+const opacitySummary = document.getElementById('opacitySummary');
+const opacityReset = document.getElementById('opacityReset');
+const opacityPreset = document.getElementById('opacityPreset');
+const volumeColormap = document.getElementById('volumeColormap');
+const streamlineToggle = document.getElementById('streamlineToggle');
+const seedToggle = document.getElementById('seedToggle');
+const fieldColormap = document.getElementById('fieldColormap');
+const canvasBoundsToggle = document.getElementById('canvasBoundsToggle');
+const coreBoundsToggle = document.getElementById('coreBoundsToggle');
+const losVectorLabel = document.getElementById('losVector');
+const timelineInput = document.getElementById('timeline');
+const timelineValue = document.getElementById('timelineValue');
+const playbackRateInput = document.getElementById('playbackRate');
+const speedDownButton = document.getElementById('speedDown');
+const speedUpButton = document.getElementById('speedUp');
+const viewMode = document.getElementById('viewMode');
+const exportSettingsButton = document.getElementById('exportSettings');
+const importSettingsButton = document.getElementById('importSettings');
+const importSettingsFile = document.getElementById('importSettingsFile');
+const embeddedBundle = globalThis.__VOLUME_BUNDLE__ ?? null;
+const presentationModeInput = document.getElementById('presentationMode');
+const stereoDepthInput = document.getElementById('stereoDepth');
+const stereoDepthControl = document.getElementById('stereoDepthControl');
+const stereoDepthValue = document.getElementById('stereoDepthValue');
+const fullscreenButton = document.getElementById('fullscreenButton');
+let activePresentationMode = 'MONO';
+let stereoDepth = Number(stereoDepthInput.value) / 100;
+
+const OPACITY_SAMPLES = 256;
+const OPACITY_CONTROL_POINTS = 17;
+const OPACITY_EDITOR_MAX = 1;
+const VIEWER_SETTINGS_KEY = 'interactive-mhd-volume-settings-v4';
+const VIEWER_SETTINGS_EXPORT_FORMAT = 'interactive-mhd-viewer-settings';
+const VIEWER_SETTINGS_EXPORT_VERSION = 1;
+const ONION_SHELL_POINTS = [
+  [0.000, 0.104],
+  [0.075, 0.108], [0.100, 0.720], [0.125, 0.108],
+  [0.245, 0.110], [0.270, 0.770], [0.295, 0.110],
+  [0.415, 0.114], [0.440, 0.830], [0.465, 0.114],
+  [0.585, 0.120], [0.610, 0.900], [0.635, 0.120],
+  [0.755, 0.128], [0.780, 0.990], [0.805, 0.128],
+  [0.925, 0.140], [0.950, 1.000], [0.975, 0.150],
+  [1.000, 0.180],
+];
+const DENSITY_PRESETS = {
+  sigmoid_3: { mapping: 'sigmoid_3', colormap: 'magma', window: [0, 1] },
+  sigmoid_5: { mapping: 'sigmoid_5', colormap: 'magma', window: [0, 1] },
+  sigmoid: { mapping: 'sigmoid', colormap: 'inferno', window: [0, 1] },
+  linear: { mapping: 'linear', colormap: 'viridis', window: [0, 1] },
+  onion_shells: { mapping: 'onion_shells', colormap: 'turbo', window: [0, 1] },
+};
+const COLORMAPS = {
+  magma: ['#000004', '#3b0f70', '#8c2981', '#de4968', '#fe9f6d', '#fcfdbf'],
+  viridis: ['#440154', '#414487', '#2a788e', '#22a884', '#7ad151', '#fde725'],
+  inferno: ['#000004', '#420a68', '#932667', '#dd513a', '#fca50a', '#fcffa4'],
+  plasma: ['#0d0887', '#6a00a8', '#b12a90', '#e16462', '#fca636', '#f0f921'],
+  turbo: ['#30123b', '#4662d8', '#28bbec', '#32f298', '#a4fc3b', '#f9ba38', '#e34a33', '#7a0403'],
+  coolwarm: ['#3b4cc0', '#779af7', '#b9d0f9', '#dddcdc', '#f5b69b', '#d95847', '#b40426'],
+  gray: ['#050505', '#ffffff'],
+};
+function pyVistaOpacity(mapping, value) {
+  const x = THREE.MathUtils.clamp(value, 0, 1);
+  if (mapping === 'linear') return Math.floor(255 * x + 1e-9) / 255;
+  const extent = mapping === 'sigmoid' ? 10 : Number(mapping.split('_')[1]);
+  if (!Number.isFinite(extent)) throw new Error(`unsupported PyVista opacity mapping ${mapping}`);
+  return Math.floor(255 / (1 + Math.exp(-(-extent + 2 * extent * x)))) / 255;
+}
+
+function pyVistaControlPoints(mapping) {
+  return Array.from({ length: OPACITY_CONTROL_POINTS }, (_, index) => {
+    const x = index / (OPACITY_CONTROL_POINTS - 1);
+    return [x, pyVistaOpacity(mapping, x)];
+  });
+}
+
+function interpolateOpacityCurve(points, value) {
+  const x = THREE.MathUtils.clamp(value, 0, 1);
+  let segment = 0;
+  while (segment < points.length - 2 && x > points[segment + 1][0]) segment++;
+  const left = points[segment];
+  const right = points[Math.min(segment + 1, points.length - 1)];
+  const amount = right[0] > left[0] ? (x - left[0]) / (right[0] - left[0]) : 0;
+  return THREE.MathUtils.lerp(left[1], right[1], THREE.MathUtils.clamp(amount, 0, 1));
+}
+
+function opacityForMapping(mapping, value) {
+  if (mapping === 'onion_shells') return interpolateOpacityCurve(ONION_SHELL_POINTS, value);
+  return pyVistaOpacity(mapping, value);
+}
+
+function opacityControlPoints(mapping) {
+  return mapping === 'onion_shells'
+    ? copyCurve(ONION_SHELL_POINTS)
+    : pyVistaControlPoints(mapping);
+}
+
+function pyVistaOpacityUnitDistance(intervals) {
+  const positiveIntervals = intervals.map(value => Math.max(Number(value), 1));
+  const meanInterval = positiveIntervals.reduce((sum, value) => sum + value, 0)
+    / positiveIntervals.length;
+  return Math.hypot(...positiveIntervals) / meanInterval;
+}
+
+const opacityBytes = new Uint8Array(OPACITY_SAMPLES);
+const opacityTexture = new THREE.DataTexture(
+  opacityBytes, OPACITY_SAMPLES, 1, THREE.RedFormat, THREE.UnsignedByteType,
+);
+opacityTexture.minFilter = THREE.LinearFilter;
+opacityTexture.magFilter = THREE.LinearFilter;
+opacityTexture.generateMipmaps = false;
+opacityTexture.wrapS = opacityTexture.wrapT = THREE.ClampToEdgeWrapping;
+opacityTexture.flipY = false;
+opacityTexture.colorSpace = THREE.NoColorSpace;
+let opacityPoints = [];
+let activeOpacityPoint = -1;
+let notifyOpacityChange = () => {};
+let suppressSettingsSave = false;
+let densityMappingLabel = '';
+let densityAxisLabel = 'density';
+let densityWindow = [...DENSITY_PRESETS.onion_shells.window];
+let lastNamedDensityPreset = 'onion_shells';
+let activeOpacityMapping = DENSITY_PRESETS.onion_shells.mapping;
+let cachedCustomOpacityPoints = null;
+let cachedCustomDensityWindow = null;
+let preferredViewId = '';
+let densityScalarState = null;
+
+function loadViewerSettings() {
+  try {
+    const value = JSON.parse(localStorage.getItem(VIEWER_SETTINGS_KEY) || '{}');
+    return value && typeof value === 'object' ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveViewerSettings() {
+  if (suppressSettingsSave) return;
+  if (opacityPreset.value === 'custom' && opacityPoints.length >= 2) {
+    cachedCustomOpacityPoints = copyCurve(opacityPoints);
+    cachedCustomDensityWindow = [...densityWindow];
+  }
+  try {
+    localStorage.setItem(VIEWER_SETTINGS_KEY, JSON.stringify(viewerSettingsSnapshot()));
+  } catch {
+    // Private browsing or embedded viewers may intentionally disable storage.
+  }
+}
+
+function copyCurve(points) {
+  return points.map(point => [Number(point[0]), Number(point[1])]);
+}
+
+function viewerSettingsSnapshot() {
+  return {
+    opacityPreset: opacityPreset.value,
+    lastNamedDensityPreset,
+    opacityPoints: copyCurve(opacityPoints),
+    volumeColormap: volumeColormap.value,
+    fieldColormap: fieldColormap.value,
+    densityWindow: [...densityWindow],
+    customOpacityPoints: cachedCustomOpacityPoints === null
+      ? null
+      : copyCurve(cachedCustomOpacityPoints),
+    customDensityWindow: cachedCustomDensityWindow === null
+      ? null
+      : [...cachedCustomDensityWindow],
+    seedsVisible: seedToggle.checked,
+    streamlinesVisible: streamlineToggle.checked,
+    canvasBoundsVisible: canvasBoundsToggle.checked,
+    coreBoundsVisible: coreBoundsToggle.checked,
+    viewMode: viewMode.value || preferredViewId,
+  };
+}
+
+function normaliseImportedCurve(value, name, optional = false) {
+  if (value === null && optional) return null;
+  if (!Array.isArray(value) || value.length < 2 || value.length > OPACITY_SAMPLES) {
+    throw new Error(`${name} must contain 2–${OPACITY_SAMPLES} [density, opacity] points`);
+  }
+  const points = value.map((point, index) => {
+    if (!Array.isArray(point) || point.length !== 2) throw new Error(`${name}[${index}] must contain two values`);
+    const x = Number(point[0]);
+    const y = Number(point[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {
+      throw new Error(`${name}[${index}] values must be finite and inside [0, 1]`);
+    }
+    return [x, y];
+  }).sort((a, b) => a[0] - b[0]);
+  if (Math.abs(points[0][0]) > 1e-6 || Math.abs(points.at(-1)[0] - 1) > 1e-6) {
+    throw new Error(`${name} must cover the full density range from x=0 to x=1`);
+  }
+  if (points.some((point, index) => index > 0 && point[0] <= points[index - 1][0])) {
+    throw new Error(`${name} density coordinates must increase strictly`);
+  }
+  return points;
+}
+
+function normaliseImportedWindow(value, name, fallback) {
+  if (value === null || value === undefined) return [...fallback];
+  if (!Array.isArray(value) || value.length !== 2) throw new Error(`${name} must contain two values`);
+  const windowValues = value.map(Number);
+  if (!windowValues.every(Number.isFinite) || windowValues[0] < 0 || windowValues[1] > 1 || windowValues[1] <= windowValues[0]) {
+    throw new Error(`${name} must be an increasing interval inside [0, 1]`);
+  }
+  return windowValues;
+}
+
+function normaliseImportedSettings(payload) {
+  const settings = payload?.format === VIEWER_SETTINGS_EXPORT_FORMAT
+    ? payload.settings
+    : payload;
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+    throw new Error('configuration must contain a settings object');
+  }
+  if (payload?.format === VIEWER_SETTINGS_EXPORT_FORMAT && payload.version !== VIEWER_SETTINGS_EXPORT_VERSION) {
+    throw new Error(`unsupported configuration version ${String(payload.version)}`);
+  }
+  const opacityPresetName = settings.opacityPreset === 'custom' || settings.opacityPreset in DENSITY_PRESETS
+    ? settings.opacityPreset
+    : 'onion_shells';
+  const fallbackWindow = DENSITY_PRESETS[opacityPresetName]?.window || DENSITY_PRESETS.onion_shells.window;
+  const customOpacityPoints = normaliseImportedCurve(
+    settings.customOpacityPoints ?? (opacityPresetName === 'custom' ? settings.opacityPoints : null),
+    'customOpacityPoints',
+    true,
+  );
+  if (opacityPresetName === 'custom' && customOpacityPoints === null) {
+    throw new Error('custom opacity preset requires customOpacityPoints');
+  }
+  const lastPreset = settings.lastNamedDensityPreset in DENSITY_PRESETS
+    ? settings.lastNamedDensityPreset
+    : 'onion_shells';
+  const volumeMap = settings.volumeColormap in COLORMAPS ? settings.volumeColormap : 'turbo';
+  const fieldMap = settings.fieldColormap in COLORMAPS ? settings.fieldColormap : 'turbo';
+  return {
+    opacityPreset: opacityPresetName,
+    lastNamedDensityPreset: lastPreset,
+    opacityPoints: opacityPresetName === 'custom'
+      ? copyCurve(customOpacityPoints)
+      : opacityControlPoints(DENSITY_PRESETS[opacityPresetName].mapping),
+    volumeColormap: volumeMap,
+    fieldColormap: fieldMap,
+    densityWindow: normaliseImportedWindow(settings.densityWindow, 'densityWindow', fallbackWindow),
+    customOpacityPoints,
+    customDensityWindow: customOpacityPoints === null
+      ? null
+      : normaliseImportedWindow(settings.customDensityWindow, 'customDensityWindow', fallbackWindow),
+    seedsVisible: settings.seedsVisible === true,
+    streamlinesVisible: settings.streamlinesVisible !== false,
+    canvasBoundsVisible: settings.canvasBoundsVisible !== false,
+    coreBoundsVisible: settings.coreBoundsVisible !== false,
+    viewMode: typeof settings.viewMode === 'string' ? settings.viewMode : '',
+  };
+}
+
+function returnPlaybackFocus(control = document.activeElement) {
+  requestAnimationFrame(() => {
+    if (control instanceof HTMLElement) control.blur();
+    document.body.focus({ preventScroll: true });
+  });
+}
+
+function exportViewerSettings() {
+  saveViewerSettings();
+  const payload = {
+    format: VIEWER_SETTINGS_EXPORT_FORMAT,
+    version: VIEWER_SETTINGS_EXPORT_VERSION,
+    exportedAt: new Date().toISOString(),
+    settings: viewerSettingsSnapshot(),
+  };
+  const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  const date = payload.exportedAt.slice(0, 10);
+  anchor.href = url;
+  anchor.download = `interactive-mhd-viewer-${date}.json`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+  opacitySummary.textContent = 'configuration exported · saved locally';
+  returnPlaybackFocus(exportSettingsButton);
+}
+
+async function importViewerSettings(file) {
+  try {
+    const payload = JSON.parse(await file.text());
+    const settings = normaliseImportedSettings(payload);
+    localStorage.setItem(VIEWER_SETTINGS_KEY, JSON.stringify(settings));
+    status.textContent = 'configuration imported · reloading viewer…';
+    window.setTimeout(() => window.location.reload(), 80);
+  } catch (error) {
+    console.error(error);
+    status.textContent = `⚠ could not import configuration: ${error?.message || String(error)}`;
+    returnPlaybackFocus(importSettingsButton);
+  } finally {
+    importSettingsFile.value = '';
+  }
+}
+
+function markOpacityCustom() {
+  activeOpacityMapping = null;
+  opacityPreset.value = 'custom';
+}
+
+function resetOpacityCurve() {
+  applyDensityPreset(opacityPreset.value in DENSITY_PRESETS ? opacityPreset.value : lastNamedDensityPreset);
+}
+
+function applyDensityPreset(name) {
+  const preset = DENSITY_PRESETS[name];
+  if (!preset) return;
+  lastNamedDensityPreset = name;
+  activeOpacityMapping = preset.mapping;
+  opacityPreset.value = name;
+  opacityPoints = opacityControlPoints(preset.mapping);
+  densityWindow = [...preset.window];
+  updateOpacityTexture();
+  updateVolumeColormap();
+}
+
+function restoreCustomOpacityCurve() {
+  activeOpacityMapping = null;
+  opacityPreset.value = 'custom';
+  if (Array.isArray(cachedCustomOpacityPoints) && cachedCustomOpacityPoints.length >= 2) {
+    opacityPoints = copyCurve(cachedCustomOpacityPoints);
+    if (Array.isArray(cachedCustomDensityWindow) && cachedCustomDensityWindow.length === 2) {
+      densityWindow = [...cachedCustomDensityWindow];
+    }
+  }
+  updateOpacityTexture();
+  updateVolumeColormap();
+}
+
+function refreshOpacitySummary() {
+  const maximumOpacity = Math.max(...opacityPoints.map(point => point[1]));
+  const mapping = activeOpacityMapping === null
+    ? 'custom'
+    : activeOpacityMapping === 'onion_shells'
+      ? 'onion shells · equal log-density spacing'
+      : `PyVista ${activeOpacityMapping}`;
+  opacitySummary.textContent = `${mapping} · max α ${maximumOpacity.toPrecision(2)}${densityMappingLabel} · saved locally`;
+}
+
+function updateOpacityTexture() {
+  opacityPoints.sort((a, b) => a[0] - b[0]);
+  let segment = 0;
+  for (let index = 0; index < OPACITY_SAMPLES; index++) {
+    const x = index / (OPACITY_SAMPLES - 1);
+    let opacity;
+    if (activeOpacityMapping !== null) {
+      opacity = opacityForMapping(activeOpacityMapping, x);
+    } else {
+      while (segment < opacityPoints.length - 2 && x > opacityPoints[segment + 1][0]) segment++;
+      const left = opacityPoints[segment];
+      const right = opacityPoints[Math.min(segment + 1, opacityPoints.length - 1)];
+      const amount = right[0] > left[0] ? (x - left[0]) / (right[0] - left[0]) : 0;
+      opacity = THREE.MathUtils.lerp(left[1], right[1], THREE.MathUtils.clamp(amount, 0, 1));
+    }
+    opacityBytes[index] = Math.round(255 * THREE.MathUtils.clamp(opacity, 0, 1));
+  }
+  opacityTexture.needsUpdate = true;
+  refreshOpacitySummary();
+  drawOpacityEditor();
+  saveViewerSettings();
+  notifyOpacityChange();
+}
+
+function hexRgb(hex) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return [(value >> 16) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
+}
+
+function sampleColormap(name, value) {
+  const anchors = COLORMAPS[name] || COLORMAPS.viridis;
+  const scaled = THREE.MathUtils.clamp(value, 0, 1) * (anchors.length - 1);
+  const leftIndex = Math.min(Math.floor(scaled), anchors.length - 2);
+  const amount = scaled - leftIndex;
+  const left = hexRgb(anchors[leftIndex]);
+  const right = hexRgb(anchors[leftIndex + 1]);
+  return left.map((channel, axis) => THREE.MathUtils.lerp(channel, right[axis], amount));
+}
+
+function drawColormapGradient(canvasId, colormapName) {
+  const canvas = document.getElementById(canvasId);
+  const context = canvas?.getContext('2d');
+  if (!context) return;
+  const anchors = COLORMAPS[colormapName] || COLORMAPS.viridis;
+  const gradient = context.createLinearGradient(0, 0, canvas.width, 0);
+  anchors.forEach((hex, index) => {
+    gradient.addColorStop(index / Math.max(anchors.length - 1, 1), hex);
+  });
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+const volumeColorBytes = new Uint8Array(OPACITY_SAMPLES * 4);
+const volumeColorTexture = new THREE.DataTexture(
+  volumeColorBytes, OPACITY_SAMPLES, 1, THREE.RGBAFormat, THREE.UnsignedByteType,
+);
+volumeColorTexture.minFilter = THREE.LinearFilter;
+volumeColorTexture.magFilter = THREE.LinearFilter;
+volumeColorTexture.generateMipmaps = false;
+volumeColorTexture.wrapS = volumeColorTexture.wrapT = THREE.ClampToEdgeWrapping;
+volumeColorTexture.flipY = false;
+volumeColorTexture.colorSpace = THREE.SRGBColorSpace;
+
+function updateVolumeColormap() {
+  for (let index = 0; index < OPACITY_SAMPLES; index++) {
+    const color = sampleColormap(volumeColormap.value, index / (OPACITY_SAMPLES - 1));
+    volumeColorBytes[index * 4] = Math.round(color[0] * 255);
+    volumeColorBytes[index * 4 + 1] = Math.round(color[1] * 255);
+    volumeColorBytes[index * 4 + 2] = Math.round(color[2] * 255);
+    volumeColorBytes[index * 4 + 3] = 255;
+  }
+  volumeColorTexture.needsUpdate = true;
+  drawColormapGradient('scalarGradient', volumeColormap.value);
+  updateDensityScalarBar();
+  saveViewerSettings();
+  notifyOpacityChange();
+}
+
+function opacityPlotBounds(width, height) {
+  const left = 30;
+  const right = 10;
+  const top = 10;
+  const bottom = 24;
+  return {
+    left,
+    top,
+    width: Math.max(1, width - left - right),
+    height: Math.max(1, height - top - bottom),
+  };
+}
+
+function opacityCanvasPoint(event) {
+  const rect = opacityCanvas.getBoundingClientRect();
+  const plot = opacityPlotBounds(rect.width, rect.height);
+  return [
+    THREE.MathUtils.clamp((event.clientX - rect.left - plot.left) / plot.width, 0, 1),
+    THREE.MathUtils.clamp(1 - (event.clientY - rect.top - plot.top) / plot.height, 0, 1) * OPACITY_EDITOR_MAX,
+  ];
+}
+
+function drawOpacityEditor() {
+  const context = opacityCanvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const displayWidth = opacityCanvas.clientWidth;
+  const displayHeight = opacityCanvas.clientHeight;
+  const targetWidth = Math.max(1, Math.round(displayWidth * dpr));
+  const targetHeight = Math.max(1, Math.round(displayHeight * dpr));
+  if (opacityCanvas.width !== targetWidth || opacityCanvas.height !== targetHeight) {
+    opacityCanvas.width = targetWidth;
+    opacityCanvas.height = targetHeight;
+  }
+  context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  context.clearRect(0, 0, displayWidth, displayHeight);
+  const plot = opacityPlotBounds(displayWidth, displayHeight);
+  context.strokeStyle = '#ffffff14';
+  context.lineWidth = 1;
+  for (let index = 0; index <= 2; index++) {
+    const x = plot.left + plot.width * index / 2;
+    const y = plot.top + plot.height * index / 2;
+    context.beginPath(); context.moveTo(x, plot.top); context.lineTo(x, plot.top + plot.height); context.stroke();
+    context.beginPath(); context.moveTo(plot.left, y); context.lineTo(plot.left + plot.width, y); context.stroke();
+  }
+  context.fillStyle = '#8290a4';
+  context.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
+  context.textBaseline = 'middle';
+  context.textAlign = 'right';
+  context.fillText('1', plot.left - 5, plot.top + 2);
+  context.fillText('0', plot.left - 5, plot.top + plot.height - 1);
+  context.textAlign = 'left';
+  context.fillText('0', plot.left, plot.top + plot.height + 12);
+  context.textAlign = 'right';
+  context.fillText('1', plot.left + plot.width, plot.top + plot.height + 12);
+  context.textAlign = 'center';
+  context.fillText(densityAxisLabel, plot.left + plot.width / 2, plot.top + plot.height + 12);
+  context.save();
+  context.translate(9, plot.top + plot.height / 2);
+  context.rotate(-Math.PI / 2);
+  context.fillText('opacity α', 0, 0);
+  context.restore();
+  context.strokeStyle = '#75d7ff';
+  context.lineWidth = 2;
+  context.beginPath();
+  opacityPoints.forEach(([x, y], index) => {
+    const px = plot.left + x * plot.width;
+    const py = plot.top + (1 - THREE.MathUtils.clamp(y / OPACITY_EDITOR_MAX, 0, 1)) * plot.height;
+    if (index === 0) context.moveTo(px, py); else context.lineTo(px, py);
+  });
+  context.stroke();
+  opacityPoints.forEach(([x, y], index) => {
+    context.beginPath();
+    context.arc(
+      plot.left + x * plot.width,
+      plot.top + (1 - THREE.MathUtils.clamp(y / OPACITY_EDITOR_MAX, 0, 1)) * plot.height,
+      index === activeOpacityPoint ? 5 : 4,
+      0,
+      Math.PI * 2,
+    );
+    context.fillStyle = index === activeOpacityPoint ? '#ffffff' : '#75d7ff';
+    context.fill();
+  });
+}
+
+function nearestOpacityPoint(point) {
+  let best = -1;
+  let bestDistance = 0.05 * 0.05;
+  opacityPoints.forEach((candidate, index) => {
+    const distance = (candidate[0] - point[0]) ** 2
+      + ((candidate[1] - point[1]) / OPACITY_EDITOR_MAX) ** 2;
+    if (distance < bestDistance) { best = index; bestDistance = distance; }
+  });
+  return best;
+}
+
+opacityCanvas.addEventListener('pointerdown', event => {
+  activeOpacityPoint = nearestOpacityPoint(opacityCanvasPoint(event));
+  if (activeOpacityPoint >= 0) opacityCanvas.setPointerCapture(event.pointerId);
+  drawOpacityEditor();
+});
+opacityCanvas.addEventListener('pointermove', event => {
+  if (activeOpacityPoint < 0) return;
+  const [x, y] = opacityCanvasPoint(event);
+  const minimumX = activeOpacityPoint === 0 ? 0 : opacityPoints[activeOpacityPoint - 1][0] + 0.01;
+  const maximumX = activeOpacityPoint === opacityPoints.length - 1 ? 1 : opacityPoints[activeOpacityPoint + 1][0] - 0.01;
+  opacityPoints[activeOpacityPoint][0] = activeOpacityPoint === 0 || activeOpacityPoint === opacityPoints.length - 1
+    ? opacityPoints[activeOpacityPoint][0]
+    : THREE.MathUtils.clamp(x, minimumX, maximumX);
+  opacityPoints[activeOpacityPoint][1] = y;
+  markOpacityCustom();
+  updateOpacityTexture();
+});
+opacityCanvas.addEventListener('pointerup', event => {
+  if (opacityCanvas.hasPointerCapture(event.pointerId)) opacityCanvas.releasePointerCapture(event.pointerId);
+  activeOpacityPoint = -1;
+  drawOpacityEditor();
+});
+opacityCanvas.addEventListener('dblclick', event => {
+  const point = opacityCanvasPoint(event);
+  opacityPoints.push(point);
+  activeOpacityPoint = opacityPoints.length - 1;
+  markOpacityCustom();
+  updateOpacityTexture();
+});
+opacityCanvas.addEventListener('contextmenu', event => {
+  event.preventDefault();
+  const index = nearestOpacityPoint(opacityCanvasPoint(event));
+  if (index > 0 && index < opacityPoints.length - 1) {
+    opacityPoints.splice(index, 1);
+    activeOpacityPoint = -1;
+    markOpacityCustom();
+    updateOpacityTexture();
+  }
+});
+opacityReset.addEventListener('click', resetOpacityCurve);
+exportSettingsButton.addEventListener('click', exportViewerSettings);
+importSettingsButton.addEventListener('click', () => {
+  importSettingsFile.click();
+  returnPlaybackFocus(importSettingsButton);
+});
+importSettingsFile.addEventListener('change', () => {
+  const [file] = importSettingsFile.files || [];
+  if (file) void importViewerSettings(file);
+});
+opacityPreset.addEventListener('change', () => {
+  if (opacityPreset.value === 'custom') {
+    restoreCustomOpacityCurve();
+    return;
+  }
+  applyDensityPreset(opacityPreset.value);
+});
+volumeColormap.addEventListener('change', () => {
+  updateVolumeColormap();
+});
+opacityEditor.addEventListener('toggle', () => {
+  if (opacityEditor.open) requestAnimationFrame(drawOpacityEditor);
+});
+document.addEventListener('change', event => {
+  const control = event.target;
+  if (control instanceof HTMLElement && control.matches('select, input[type="checkbox"]')) {
+    returnPlaybackFocus(control);
+  }
+});
+document.addEventListener('click', event => {
+  const control = event.target;
+  if (control instanceof HTMLButtonElement && control.id !== 'importSettings') {
+    returnPlaybackFocus(control);
+  }
+});
+
+const savedViewerSettings = loadViewerSettings();
+suppressSettingsSave = true;
+const legacyCustomPoints = savedViewerSettings.opacityPreset === 'custom'
+  ? savedViewerSettings.opacityPoints
+  : null;
+cachedCustomOpacityPoints = Array.isArray(savedViewerSettings.customOpacityPoints)
+  ? copyCurve(savedViewerSettings.customOpacityPoints)
+  : (Array.isArray(legacyCustomPoints) ? copyCurve(legacyCustomPoints) : null);
+cachedCustomDensityWindow = Array.isArray(savedViewerSettings.customDensityWindow)
+  && savedViewerSettings.customDensityWindow.length === 2
+  ? savedViewerSettings.customDensityWindow.map(value => THREE.MathUtils.clamp(Number(value), 0, 1))
+  : null;
+if (savedViewerSettings.volumeColormap in COLORMAPS) {
+  volumeColormap.value = savedViewerSettings.volumeColormap;
+}
+if (savedViewerSettings.fieldColormap in COLORMAPS) {
+  fieldColormap.value = savedViewerSettings.fieldColormap;
+}
+preferredViewId = typeof savedViewerSettings.viewMode === 'string' ? savedViewerSettings.viewMode : '';
+seedToggle.checked = savedViewerSettings.seedsVisible === true;
+streamlineToggle.checked = savedViewerSettings.streamlinesVisible !== false;
+canvasBoundsToggle.checked = savedViewerSettings.canvasBoundsVisible !== false;
+coreBoundsToggle.checked = savedViewerSettings.coreBoundsVisible !== false;
+if (
+  savedViewerSettings.opacityPreset === 'custom'
+  && Array.isArray(cachedCustomOpacityPoints)
+  && cachedCustomOpacityPoints.length >= 2
+) {
+  opacityPreset.value = 'custom';
+  activeOpacityMapping = null;
+  opacityPoints = copyCurve(cachedCustomOpacityPoints);
+  densityWindow = Array.isArray(cachedCustomDensityWindow)
+    ? [...cachedCustomDensityWindow]
+    : Array.isArray(savedViewerSettings.densityWindow) && savedViewerSettings.densityWindow.length === 2
+      ? savedViewerSettings.densityWindow.map(value => THREE.MathUtils.clamp(Number(value), 0, 1))
+    : [...DENSITY_PRESETS.onion_shells.window];
+  if (!(densityWindow[1] > densityWindow[0])) densityWindow = [...DENSITY_PRESETS.onion_shells.window];
+  lastNamedDensityPreset = savedViewerSettings.lastNamedDensityPreset in DENSITY_PRESETS
+    ? savedViewerSettings.lastNamedDensityPreset
+    : 'onion_shells';
+} else {
+  const savedPreset = savedViewerSettings.opacityPreset in DENSITY_PRESETS
+    ? savedViewerSettings.opacityPreset
+    : 'onion_shells';
+  opacityPreset.value = savedPreset;
+  lastNamedDensityPreset = savedPreset;
+  activeOpacityMapping = DENSITY_PRESETS[savedPreset].mapping;
+  opacityPoints = opacityControlPoints(activeOpacityMapping);
+  densityWindow = [...DENSITY_PRESETS[savedPreset].window];
+  if (!(savedViewerSettings.volumeColormap in COLORMAPS)) {
+    volumeColormap.value = DENSITY_PRESETS[savedPreset].colormap;
+  }
+}
+updateOpacityTexture();
+updateVolumeColormap();
+suppressSettingsSave = false;
+saveViewerSettings();
+
+// PyVista-style volume classification is the neutral default. Directional
+// baked lighting is deliberately opt-in: on a dense filament its self-shadow
+// can look like a permanent black crack and is not a measure of bake quality.
+// Developers can try values around 0.25 here without exposing another UI knob.
+const BAKED_LIGHTING_STRENGTH = 0.0;
+
+// SimpleHTTPServer may legitimately serve two different bake directories at
+// the same localhost URL. Fetch config through a per-load nonce; after parsing
+// it, main() switches heavy assets to the bake's stable bundle_id namespace.
+const pageResourceNonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+let resourceVersion = pageResourceNonce;
+
+window.addEventListener('pageshow', event => {
+  // A back/forward-cache restore revives the old decoder and config together;
+  // reload so directory switches at an identical localhost URL get a new set.
+  if (event.persisted) window.location.reload();
+});
+
+function resourceURL(path) {
+  const embeddedPath = String(path);
+  if (embeddedBundle?.assets && Object.prototype.hasOwnProperty.call(embeddedBundle.assets, embeddedPath)) {
+    return embeddedBundle.assets[embeddedPath];
+  }
+  const url = new URL(String(path), window.location.href);
+  url.searchParams.set('__volume_build', resourceVersion);
+  return url.href;
+}
+
+function finiteArray(value, length, name, fallback) {
+  const source = value === undefined ? fallback : value;
+  if (!Array.isArray(source) || source.length !== length) {
+    throw new Error(`${name} must contain ${length} values`);
+  }
+  const result = source.map(Number);
+  if (result.some(item => !Number.isFinite(item))) throw new Error(`${name} must be finite`);
+  return result;
+}
+
+function positiveInt(value, name) {
+  const result = Number(value);
+  if (!Number.isInteger(result) || result <= 0) throw new Error(`${name} must be a positive integer`);
+  return result;
+}
+
+function parseCoreComponentBounds(payload, frames, fallbackBounds) {
+  const hasComponents = payload.core_component_cell_bounds !== undefined;
+  const name = hasComponents ? 'core_component_cell_bounds' : 'core_cell_bounds';
+  const raw = hasComponents ? payload.core_component_cell_bounds
+    : payload.core_cell_bounds === undefined ? fallbackBounds : payload.core_cell_bounds;
+  if (!Array.isArray(raw) || raw.length !== frames) {
+    throw new Error(`${name} must have one bounds array per frame`);
+  }
+  return raw.map((frame, frameIndex) => {
+    const components = hasComponents ? frame : [frame];
+    if (!Array.isArray(components)) throw new Error(`${name}[${frameIndex}] must be an array`);
+    return components.map((bounds, componentIndex) => {
+      const label = `${name}[${frameIndex}][${componentIndex}]`;
+      if (!Array.isArray(bounds) || bounds.length !== 2 || bounds.some(corner =>
+        !Array.isArray(corner) || corner.length !== 3 || corner.some(value => !Number.isFinite(value))
+      )) {
+        throw new Error(`${label} must contain two finite XYZ corners`);
+      }
+      const [lower, upper] = bounds.map(corner => corner.slice());
+      if (upper.some((value, axis) => value <= lower[axis])) {
+        throw new Error(`${label} bounds must increase on every axis`);
+      }
+      return [lower, upper];
+    });
+  });
+}
+
+function bytesFromBase64(encoded, name) {
+  if (typeof encoded !== 'string' || encoded.length === 0) {
+    throw new Error(`${name} must be a non-empty base64 string`);
+  }
+  let binary;
+  try {
+    binary = atob(encoded);
+  } catch (error) {
+    throw new Error(`${name} is not valid base64 (${error.message || error})`);
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+function littleEndianUint16(bytes) {
+  if (bytes.byteLength % 2 !== 0) throw new Error('streamline point bytes must have even length');
+  const result = new Uint16Array(bytes.byteLength / 2);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let index = 0; index < result.length; index++) result[index] = view.getUint16(index * 2, true);
+  return result;
+}
+
+function parseLayout(raw, name) {
+  if (!raw || typeof raw !== 'object') throw new Error(`${name} is missing`);
+  const dimensions = finiteArray(raw.dimensions, 3, `${name}.dimensions`).map((v, i) => positiveInt(v, `${name}.dimensions[${i}]`));
+  const tileSize = finiteArray(raw.tile_size, 2, `${name}.tile_size`).map((v, i) => positiveInt(v, `${name}.tile_size[${i}]`));
+  const tileStride = finiteArray(raw.tile_stride, 2, `${name}.tile_stride`).map((v, i) => positiveInt(v, `${name}.tile_stride[${i}]`));
+  const gutter = finiteArray(raw.gutter, 2, `${name}.gutter`);
+  const origin = finiteArray(raw.origin, 2, `${name}.origin`);
+  const cols = positiveInt(raw.cols, `${name}.cols`);
+  const rows = positiveInt(raw.rows, `${name}.rows`);
+  if (gutter.some(v => !Number.isInteger(v) || v < 0)) throw new Error(`${name}.gutter must be non-negative integers`);
+  if (origin.some(v => !Number.isInteger(v) || v < 0)) throw new Error(`${name}.origin must be non-negative integers`);
+  if (tileStride[0] !== tileSize[0] + 2 * gutter[0] || tileStride[1] !== tileSize[1] + 2 * gutter[1]) {
+    throw new Error(`${name}.tile_stride does not match tile_size + 2*gutter`);
+  }
+  return { dimensions, tileSize, tileStride, gutter, origin, cols, rows };
+}
+
+function tilesOverlap(a, az, b, bz) {
+  const ar = Math.floor(az / a.cols), ac = az % a.cols;
+  const br = Math.floor(bz / b.cols), bc = bz % b.cols;
+  const ax0 = a.origin[0] + ac * a.tileStride[0];
+  const ay0 = a.origin[1] + ar * a.tileStride[1];
+  const bx0 = b.origin[0] + bc * b.tileStride[0];
+  const by0 = b.origin[1] + br * b.tileStride[1];
+  return ax0 < bx0 + b.tileStride[0] && ax0 + a.tileStride[0] > bx0 &&
+         ay0 < by0 + b.tileStride[1] && ay0 + a.tileStride[1] > by0;
+}
+
+async function loadConfig() {
+  if (embeddedBundle !== null) {
+    if (!embeddedBundle || typeof embeddedBundle !== 'object' ||
+        !embeddedBundle.config || typeof embeddedBundle.config !== 'object') {
+      throw new Error('embedded volume bundle does not contain a config object');
+    }
+    const cfg = embeddedBundle.config;
+    if (![3, 4, 5, 6].includes(cfg.schema_version)) {
+      throw new Error(`unsupported embedded schema ${String(cfg.schema_version)}; expected 3, 4, 5, or 6`);
+    }
+    return cfg;
+  }
+  const configURL = resourceURL('volume_config.json');
+  const response = await fetch(configURL, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`volume_config.json: HTTP ${response.status}`);
+  let cfg;
+  try {
+    cfg = await response.json();
+  } catch (error) {
+    throw new Error(`volume_config.json is not valid JSON (${error.message})`);
+  }
+  if (![3, 4, 5, 6].includes(cfg.schema_version)) {
+    throw new Error(`unsupported schema ${String(cfg.schema_version)}; expected 3, 4, 5, or 6`);
+  }
+  return cfg;
+}
+
+function formatScalar(value) {
+  if (value === 0) return '0';
+  const magnitude = Math.abs(value);
+  if (magnitude >= 1e4 || magnitude < 1e-3) {
+    return value.toExponential(2).replace('e+', 'e');
+  }
+  return value.toLocaleString(undefined, { maximumSignificantDigits: 4 });
+}
+
+function signedLog10p(value) {
+  return Math.sign(value) * Math.log10(1 + Math.abs(value));
+}
+
+function inverseSignedLog10p(value) {
+  return Math.sign(value) * (Math.pow(10, Math.abs(value)) - 1);
+}
+
+function densityNormalisedToPhysical(value, cfg, clim) {
+  const fraction = THREE.MathUtils.clamp(value, 0, 1);
+  if (cfg.log_scale === true) {
+    const mappedMinimum = signedLog10p(clim[0]);
+    const mappedMaximum = signedLog10p(clim[1]);
+    return inverseSignedLog10p(mappedMinimum + fraction * (mappedMaximum - mappedMinimum));
+  }
+  return clim[0] + fraction * (clim[1] - clim[0]);
+}
+
+function updateDensityScalarBar() {
+  if (densityScalarState === null) return;
+  const { cfg, clim } = densityScalarState;
+  const minimum = densityNormalisedToPhysical(densityWindow[0], cfg, clim);
+  const maximum = densityNormalisedToPhysical(densityWindow[1], cfg, clim);
+  document.getElementById('scalarTitle').textContent = `density · ${densityScalarState.units}`;
+  const ticks = document.querySelectorAll('#scalarTicks span');
+  ticks.forEach((tick, index) => {
+    const fraction = ticks.length > 1 ? index / (ticks.length - 1) : 0;
+    const normalised = densityWindow[0] + fraction * (densityWindow[1] - densityWindow[0]);
+    tick.textContent = formatScalar(densityNormalisedToPhysical(normalised, cfg, clim));
+  });
+  densityMappingLabel = ` · display ${formatScalar(minimum)}…${formatScalar(maximum)}`;
+  refreshOpacitySummary();
+}
+
+function selectedFieldRange(data) {
+  return data.fieldStrengthRobustRange;
+}
+
+function updateFieldScalarBar(data) {
+  const container = document.getElementById('fieldScalarBar');
+  const range = data ? selectedFieldRange(data) : null;
+  const minimum = Number(range?.[0]);
+  const maximum = Number(range?.[1]);
+  if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) {
+    container.style.display = 'none';
+    return;
+  }
+  drawColormapGradient('fieldScalarGradient', fieldColormap.value);
+  document.getElementById('fieldScalarTitle').textContent = `|B| · ${data.fieldStrengthUnits}`;
+  const ticks = document.querySelectorAll('#fieldScalarTicks span');
+  ticks.forEach((tick, index) => {
+    const fraction = ticks.length > 1 ? index / (ticks.length - 1) : 0;
+    tick.textContent = formatScalar(minimum + fraction * (maximum - minimum));
+  });
+  container.style.display = 'block';
+}
+
+// A canvas normally composites a transparent transfer function against its
+// background. Copy its RGB first and force alpha to 255 so the scalar bar
+// represents the colormap alone, independently of the volume opacity curve.
+function populateScalarBar(image, cfg, clim) {
+  if (cfg.show_scalar_bar !== true) return;
+  const container = document.getElementById('scalarBar');
+  const canvas = document.getElementById('scalarGradient');
+  const sourceWidth = image?.naturalWidth || image?.width || 256;
+  const scratch = document.createElement('canvas');
+  scratch.width = sourceWidth;
+  scratch.height = 1;
+  const scratchContext = scratch.getContext('2d', { willReadFrequently: true });
+  const context = canvas.getContext('2d');
+  if (!scratchContext || !context) return;
+
+  if (image) try {
+    scratchContext.drawImage(image, 0, 0, sourceWidth, 1);
+    const pixels = scratchContext.getImageData(0, 0, sourceWidth, 1);
+    const data = pixels.data;
+    for (let x = 0; x < sourceWidth; x++) {
+      const offset = 4 * x;
+      if (data[offset + 3] === 0) {
+        // Fully transparent canvas pixels lose hidden RGB. Use the nearest
+        // non-transparent LUT entry; for a 256-entry LUT this affects only
+        // the exact zero-opacity endpoint of a linear opacity preset.
+        let neighbour = x + 1;
+        while (neighbour < sourceWidth && data[4 * neighbour + 3] === 0) neighbour++;
+        if (neighbour === sourceWidth) {
+          neighbour = x - 1;
+          while (neighbour >= 0 && data[4 * neighbour + 3] === 0) neighbour--;
+        }
+        if (neighbour >= 0 && neighbour < sourceWidth) {
+          const sourceOffset = 4 * neighbour;
+          data[offset] = data[sourceOffset];
+          data[offset + 1] = data[sourceOffset + 1];
+          data[offset + 2] = data[sourceOffset + 2];
+        }
+      }
+      data[offset + 3] = 255;
+    }
+    scratchContext.putImageData(pixels, 0, 0);
+    context.imageSmoothingEnabled = true;
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(scratch, 0, 0, sourceWidth, 1, 0, 0, canvas.width, canvas.height);
+  } catch (error) {
+    console.warn('Could not draw scalar bar:', error);
+  }
+
+  densityScalarState = { cfg, clim, units: String(cfg.scalar_units ?? 'code units') };
+  updateDensityScalarBar();
+  container.style.display = 'block';
+}
+
+function validateIndirectionImage(image, expectedSize, activeBricks) {
+  const width = image?.naturalWidth || image?.width || 0;
+  const height = image?.naturalHeight || image?.height || 0;
+  if (width !== expectedSize[0] || height !== expectedSize[1]) {
+    throw new Error(`indirection PNG is ${width}×${height}; expected ${expectedSize.join('×')}`);
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('could not validate indirection PNG pixels');
+  let pixels;
+  try {
+    context.drawImage(image, 0, 0);
+    pixels = context.getImageData(0, 0, width, height).data;
+  } catch (error) {
+    throw new Error(`could not read indirection PNG (${error.message || 'canvas is not readable'})`);
+  }
+  const seenSlots = new Set();
+  for (let offset = 0; offset < pixels.length; offset += 4) {
+    // RGB24 is little-endian: code = R + 256*G + 65536*B.
+    const code = pixels[offset] + 256 * pixels[offset + 1] + 65536 * pixels[offset + 2];
+    if (code === 0) continue;
+    const slot = code - 1;
+    if (slot >= activeBricks) {
+      throw new Error(`indirection PNG references slot ${slot}, but active_bricks is ${activeBricks}`);
+    }
+    if (seenSlots.has(slot)) throw new Error(`indirection PNG assigns slot ${slot} more than once`);
+    seenSlots.add(slot);
+  }
+  if (seenSlots.size !== activeBricks) {
+    throw new Error(`indirection PNG contains ${seenSlots.size} active slots; expected ${activeBricks}`);
+  }
+  // Return an owned byte copy so the GPU lookup can use a DataTexture rather
+  // than an HTML image texture. This removes browser-dependent PNG colour,
+  // orientation, mipmap, and filtering behaviour from categorical slot IDs.
+  return new Uint8Array(pixels);
+}
+
+function segmentConfigs(config) {
+  if (config.schema_version !== 6) return [config];
+  if (config.encoding !== 'temporal_segments_v1' || !Array.isArray(config.segments) || config.segments.length === 0) {
+    throw new Error('schema 6 requires a non-empty temporal_segments_v1 segment list');
+  }
+  let expectedFirst = 0;
+  for (const [index, segment] of config.segments.entries()) {
+    if (!segment || typeof segment !== 'object' || (segment.schema_version !== 4 && segment.schema_version !== 5)) {
+      throw new Error(`segment ${index} must use storage schema 4 or 5`);
+    }
+    if (segment.first_frame !== expectedFirst || !Number.isInteger(segment.frame_count) || segment.frame_count <= 0) {
+      throw new Error(`segment ${index} must start at frame ${expectedFirst} with a positive frame_count`);
+    }
+    expectedFirst += segment.frame_count;
+  }
+  if (expectedFirst !== config.frames) {
+    throw new Error(`segments cover ${expectedFirst} frames; manifest declares ${String(config.frames)}`);
+  }
+  return config.segments;
+}
+
+function parseViewDefinitions(config, totalFrames, sourceDimensions) {
+  const fullBounds = [
+    [-0.5, -0.5, -0.5],
+    sourceDimensions.map(value => value - 0.5),
+  ];
+  const rawViews = Array.isArray(config.views) && config.views.length > 0
+    ? config.views
+    : [{ id: 'evolution', label: 'progenitor + core', first_frame: 0, frame_count: totalFrames }];
+  const identifiers = new Set();
+  return rawViews.map((raw, index) => {
+    if (!raw || typeof raw !== 'object') throw new Error(`views[${index}] must be an object`);
+    const id = String(raw.id || `view-${index + 1}`);
+    if (identifiers.has(id)) throw new Error(`duplicate view id ${id}`);
+    identifiers.add(id);
+    if (raw.bundle_url !== undefined && (typeof raw.bundle_url !== 'string' || !raw.bundle_url.trim())) {
+      throw new Error(`views[${index}].bundle_url must be a nonempty URL`);
+    }
+    const firstFrame = Number(raw.first_frame ?? 0);
+    const frameCount = Number(raw.frame_count ?? totalFrames - firstFrame);
+    if (!Number.isInteger(firstFrame) || !Number.isInteger(frameCount) || firstFrame < 0 || frameCount <= 0 || firstFrame + frameCount > totalFrames) {
+      throw new Error(`views[${index}] has an invalid frame range`);
+    }
+    const bounds = Array.isArray(raw.source_cell_bounds) ? raw.source_cell_bounds : fullBounds;
+    if (!Array.isArray(bounds) || bounds.length !== 2) throw new Error(`views[${index}].source_cell_bounds must contain two XYZ corners`);
+    const lower = finiteArray(bounds[0], 3, `views[${index}].source_cell_bounds[0]`);
+    const upper = finiteArray(bounds[1], 3, `views[${index}].source_cell_bounds[1]`);
+    if (upper.some((value, axis) => !(value > lower[axis]))) throw new Error(`views[${index}] bounds must increase on every axis`);
+    return {
+      id,
+      label: String(raw.label || id),
+      firstFrame,
+      frameCount,
+      lastFrame: firstFrame + frameCount - 1,
+      sourceCellBounds: [lower, upper],
+      densityPreset: raw.density_preset in DENSITY_PRESETS ? raw.density_preset : null,
+      bundleUrl: raw.bundle_url === undefined ? null : String(raw.bundle_url),
+    };
+  });
+}
+
+function parseSegmentConfig(cfg) {
+  if (cfg.axis_order !== 'XYZ') throw new Error(`axis_order must be XYZ, got ${String(cfg.axis_order)}`);
+  if (cfg.grid_location !== 'point') throw new Error('grid_location must be point');
+  if (cfg.schema_version !== 3 && cfg.schema_version !== 4 && cfg.schema_version !== 5) {
+    throw new Error(`segment storage schema must be 3, 4, or 5, got ${String(cfg.schema_version)}`);
+  }
+
+  const dimensions = finiteArray(cfg.dimensions, 3, 'dimensions').map((v, i) => positiveInt(v, `dimensions[${i}]`));
+  const clim = finiteArray(cfg.clim, 2, 'clim', [0, 1]);
+  if (!(clim[1] > clim[0])) throw new Error('clim must satisfy cmax > cmin');
+  densityAxisLabel = cfg.log_scale === true ? 'log density' : 'density';
+  densityMappingLabel = ` · ${cfg.log_scale === true ? 'log ' : ''}${formatScalar(clim[0])}…${formatScalar(clim[1])}`;
+  updateOpacityTexture();
+  const usePreintegrated = cfg.schema_version >= 4;
+  const useSparseBricks = cfg.schema_version === 5;
+  let expectedPreintegratedSize = [256, 256];
+  if (usePreintegrated) {
+    if (typeof cfg.preintegrated_transfer !== 'string' || cfg.preintegrated_transfer.length === 0) {
+      throw new Error(`schema ${cfg.schema_version} requires preintegrated_transfer`);
+    }
+    if (!cfg.transfer_function || typeof cfg.transfer_function !== 'object' || Array.isArray(cfg.transfer_function)) {
+      throw new Error(`schema ${cfg.schema_version} requires transfer_function metadata`);
+    }
+    const sizeMetadata = cfg.preintegrated_size ?? cfg.transfer_function.preintegrated_size;
+    if (sizeMetadata !== undefined) {
+      expectedPreintegratedSize = finiteArray(sizeMetadata, 2, 'preintegrated_size')
+        .map((v, i) => positiveInt(v, `preintegrated_size[${i}]`));
+    }
+    if (expectedPreintegratedSize[0] !== 256 || expectedPreintegratedSize[1] !== 256) {
+      throw new Error(`schema ${cfg.schema_version} preintegrated_size must be 256×256`);
+    }
+  }
+  const sourceDimensions = finiteArray(cfg.source_dimensions, 3, 'source_dimensions', dimensions)
+    .map((v, i) => positiveInt(v, `source_dimensions[${i}]`));
+  const spacing = finiteArray(cfg.spacing, 3, 'spacing', [1, 1, 1]);
+  if (spacing.some(value => value <= 0)) throw new Error('spacing must be positive XYZ values');
+  const atlasSize = finiteArray(cfg.atlas_size, 2, 'atlas_size').map((v, i) => positiveInt(v, `atlas_size[${i}]`));
+  const mainAtlas = parseLayout(cfg.main_atlas, 'main_atlas');
+  const helperAtlas = parseLayout(cfg.helper_atlas, 'helper_atlas');
+  if (mainAtlas.dimensions.some((value, i) => value !== dimensions[i])) {
+    throw new Error('main_atlas dimensions do not match volume dimensions');
+  }
+
+  let mainTileCount = dimensions[2];
+  let brickSize = [1, 1, 1];
+  let brickGridDimensions = [1, 1, 1];
+  let activeBricks = 0;
+  let totalBricks = 0;
+  let indirectionSize = [1, 1];
+  if (useSparseBricks) {
+    if (cfg.main_atlas.encoding !== 'sparse_brick_slices') throw new Error('schema 5 requires sparse_brick_slices');
+    if (typeof cfg.indirection !== 'string' || cfg.indirection.length === 0) throw new Error('schema 5 requires indirection');
+    brickSize = finiteArray(cfg.main_atlas.brick_size, 3, 'main_atlas.brick_size')
+      .map((v, i) => positiveInt(v, `main_atlas.brick_size[${i}]`));
+    brickGridDimensions = finiteArray(cfg.main_atlas.brick_grid_dimensions, 3, 'main_atlas.brick_grid_dimensions')
+      .map((v, i) => positiveInt(v, `main_atlas.brick_grid_dimensions[${i}]`));
+    const expectedGrid = dimensions.map((value, i) => Math.ceil(value / brickSize[i]));
+    if (brickGridDimensions.some((value, i) => value !== expectedGrid[i])) {
+      throw new Error(`brick grid must be ${expectedGrid.join('×')}`);
+    }
+    if (mainAtlas.tileSize[0] !== brickSize[0] || mainAtlas.tileSize[1] !== brickSize[1]) {
+      throw new Error('schema 5 tile_size must equal brick_size XY');
+    }
+    if ((brickGridDimensions[0] > 1 && mainAtlas.gutter[0] < 1) ||
+        (brickGridDimensions[1] > 1 && mainAtlas.gutter[1] < 1)) {
+      throw new Error('schema 5 requires a one-pixel XY neighbour gutter');
+    }
+    totalBricks = positiveInt(cfg.main_atlas.total_bricks, 'main_atlas.total_bricks');
+    const expectedTotal = brickGridDimensions.reduce((product, value) => product * value, 1);
+    if (totalBricks !== expectedTotal) throw new Error(`total_bricks must be ${expectedTotal}`);
+    activeBricks = Number(cfg.main_atlas.active_bricks);
+    if (!Number.isInteger(activeBricks) || activeBricks < 0 || activeBricks > totalBricks) {
+      throw new Error('active_bricks must be an integer in [0,total_bricks]');
+    }
+    mainTileCount = activeBricks * brickSize[2];
+    if (cfg.main_atlas.slice_count !== mainTileCount) throw new Error(`slice_count must be ${mainTileCount}`);
+    indirectionSize = finiteArray(cfg.indirection_size ?? cfg.main_atlas.indirection_size, 2, 'indirection_size')
+      .map((v, i) => positiveInt(v, `indirection_size[${i}]`));
+    const expectedIndirection = [brickGridDimensions[0], brickGridDimensions[1] * brickGridDimensions[2]];
+    if (indirectionSize.some((value, i) => value !== expectedIndirection[i])) {
+      throw new Error(`indirection_size must be ${expectedIndirection.join('×')}`);
+    }
+  } else if (mainAtlas.tileSize[0] !== dimensions[0] || mainAtlas.tileSize[1] !== dimensions[1]) {
+    throw new Error('dense main_atlas.tile_size must equal dimensions XY');
+  }
+
+  if (mainAtlas.cols * mainAtlas.rows < mainTileCount) throw new Error('main_atlas has too few tiles');
+  if (helperAtlas.tileSize[0] !== helperAtlas.dimensions[0] || helperAtlas.tileSize[1] !== helperAtlas.dimensions[1]) {
+    throw new Error('helper_atlas.tile_size must equal helper dimensions XY');
+  }
+  if (helperAtlas.cols * helperAtlas.rows < helperAtlas.dimensions[2]) throw new Error('helper_atlas has too few tiles');
+  for (const layout of [mainAtlas, helperAtlas]) {
+    if (layout.origin[0] + layout.cols * layout.tileStride[0] > atlasSize[0] ||
+        layout.origin[1] + layout.rows * layout.tileStride[1] > atlasSize[1]) {
+      throw new Error('atlas layout exceeds encoded atlas_size');
+    }
+  }
+  for (let hz = 0; hz < helperAtlas.dimensions[2]; hz++) {
+    for (let mz = 0; mz < mainTileCount; mz++) {
+      if (tilesOverlap(helperAtlas, hz, mainAtlas, mz)) throw new Error(`helper tile ${hz} overlaps density tile ${mz}`);
+    }
+  }
+
+  const helperCfg = cfg.helper_atlas;
+  if (helperCfg.encoding !== 'tagged_illumination_or_empty_distance') throw new Error('unsupported helper encoding');
+  const tagSplit = Number(helperCfg.tag_split);
+  const emptyCodeRange = finiteArray(helperCfg.empty_code_range, 2, 'helper empty_code_range');
+  const lightCodeRange = finiteArray(helperCfg.light_code_range, 2, 'helper light_code_range');
+  const lightRange = finiteArray(helperCfg.light_range, 2, 'helper light_range');
+  const helperBlockSize = finiteArray(helperCfg.block_size, 3, 'helper block_size')
+    .map((v, i) => positiveInt(v, `helper block_size[${i}]`));
+  const visibleThreshold = Number(helperCfg.visible_threshold);
+  const alphaCutoff = Number(helperCfg.alpha_cutoff);
+  const maxSkipVoxels = Number(helperCfg.max_skip_voxels);
+  const skipSafety = Number(helperCfg.skip_safety);
+  if (![tagSplit, visibleThreshold, alphaCutoff, maxSkipVoxels, skipSafety].every(Number.isFinite)) {
+    throw new Error('helper scalar metadata must be finite');
+  }
+  if (!(emptyCodeRange[1] < tagSplit && lightCodeRange[0] > tagSplit)) throw new Error('helper tag ranges overlap');
+  const expectedHelper = dimensions.map((value, i) => Math.ceil(value / helperBlockSize[i]));
+  if (helperAtlas.dimensions.some((value, i) => value !== expectedHelper[i])) {
+    throw new Error('helper dimensions do not match ceil(volume dimensions / block_size)');
+  }
+
+  return {
+    cfg, dimensions, clim, usePreintegrated, useSparseBricks,
+    expectedPreintegratedSize, sourceDimensions, spacing, atlasSize,
+    mainAtlas, helperAtlas, mainTileCount, brickSize, brickGridDimensions,
+    activeBricks, totalBricks, indirectionSize, helperBlockSize,
+    visibleThreshold, alphaCutoff, emptyCodeRange, lightCodeRange, lightRange,
+    maxSkipVoxels, skipSafety,
+  };
+}
+
+async function main() {
+  const manifest = await loadConfig();
+  // The config itself is fetched through a per-load nonce and no-store.  Once
+  // parsed, use the bake's UUID for all heavy assets: the same bundle can then
+  // reuse its WebM cache across reloads, while a new bake automatically gets a
+  // different namespace and cannot combine stale video/LUT bytes.
+  if (embeddedBundle === null && typeof manifest.bundle_id === 'string' && manifest.bundle_id.length > 0) {
+    resourceVersion = manifest.bundle_id;
+  }
+  const configs = segmentConfigs(manifest);
+  const segmentedPlayback = configs.length > 1;
+  let activeSegmentIndex = 0;
+  const cfg = configs[0];
+  const runtimes = configs.map(parseSegmentConfig);
+  const totalFrames = positiveInt(manifest.frames, 'frames');
+  const configuredVideoFps = Number(manifest.fps ?? cfg.fps);
+  const videoFps = Number.isFinite(configuredVideoFps) && configuredVideoFps > 0
+    ? configuredVideoFps
+    : 30;
+  let expectedTimelineFrame = 0;
+  for (const [index, runtime] of runtimes.entries()) {
+    const firstFrame = Number(runtime.cfg.first_frame ?? (index === 0 ? 0 : expectedTimelineFrame));
+    const frameCount = Number(runtime.cfg.frame_count ?? runtime.cfg.frames);
+    if (!Number.isInteger(firstFrame) || firstFrame !== expectedTimelineFrame ||
+        !Number.isInteger(frameCount) || frameCount <= 0) {
+      throw new Error(`segment ${index} has invalid timeline frame metadata`);
+    }
+    runtime.firstFrame = firstFrame;
+    runtime.frameCount = frameCount;
+    expectedTimelineFrame += frameCount;
+  }
+  if (expectedTimelineFrame !== totalFrames) {
+    throw new Error(`timeline covers ${expectedTimelineFrame} frames; config declares ${totalFrames}`);
+  }
+  timelineInput.max = String(Math.max(totalFrames - 1, 0));
+  let activeRuntime = runtimes[0];
+  const warmedVideoAssets = new Map();
+
+  async function warmVideoAsset(runtime) {
+    // Standalone data URLs are already resident in the HTML.  For a served
+    // temporal bundle, drain one ordinary 200 response before handing the same
+    // stable URL to <video>.  This fills the browser HTTP cache without keeping
+    // a second 150+ MiB Blob/ArrayBuffer alive in JavaScript.
+    if (!segmentedPlayback || embeddedBundle !== null || window.location.protocol === 'file:') return;
+    const path = runtime.cfg.video || 'smoke_scalar.webm';
+    if (warmedVideoAssets.has(path)) return warmedVideoAssets.get(path);
+    const url = resourceURL(path);
+    const warming = (async () => {
+      const response = await fetch(url, {
+        cache: 'force-cache',
+        credentials: 'same-origin',
+      });
+      if (!response.ok) throw new Error(`${path}: HTTP ${response.status} during prefetch`);
+      if (!response.body) {
+        await response.arrayBuffer();
+        return;
+      }
+      const reader = response.body.getReader();
+      try {
+        while (!(await reader.read()).done) {
+          // Reading to completion, rather than retaining the chunks, lets the
+          // HTTP cache own the compressed bytes and bounds JS heap usage.
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    })().catch(error => {
+      warmedVideoAssets.delete(path);
+      console.warn(`WebM prefetch fell back to normal streaming: ${error.message || error}`);
+    });
+    warmedVideoAssets.set(path, warming);
+    return warming;
+  }
+  if (cfg.axis_order !== 'XYZ') throw new Error(`axis_order must be XYZ, got ${String(cfg.axis_order)}`);
+  if (cfg.grid_location !== 'point') throw new Error(`grid_location must be point`);
+
+  const dimensions = finiteArray(cfg.dimensions, 3, 'dimensions').map((v, i) => positiveInt(v, `dimensions[${i}]`));
+  const [nx, ny, nz] = dimensions;
+  const clim = finiteArray(cfg.clim, 2, 'clim', [0, 1]);
+  if (!(clim[1] > clim[0])) throw new Error('clim must satisfy cmax > cmin');
+  const usePreintegrated = cfg.schema_version >= 4;
+  const useSparseBricks = cfg.schema_version === 5;
+  let expectedPreintegratedSize = [256, 256];
+  if (usePreintegrated) {
+    if (typeof cfg.preintegrated_transfer !== 'string' || cfg.preintegrated_transfer.length === 0) {
+      throw new Error(`schema ${cfg.schema_version} requires preintegrated_transfer`);
+    }
+    if (!cfg.transfer_function || typeof cfg.transfer_function !== 'object' || Array.isArray(cfg.transfer_function)) {
+      throw new Error(`schema ${cfg.schema_version} requires transfer_function metadata`);
+    }
+    const sizeMetadata = cfg.preintegrated_size ?? cfg.transfer_function.preintegrated_size;
+    if (sizeMetadata !== undefined) {
+      expectedPreintegratedSize = finiteArray(sizeMetadata, 2, 'preintegrated_size')
+        .map((v, i) => positiveInt(v, `preintegrated_size[${i}]`));
+    }
+    if (expectedPreintegratedSize[0] !== 256 || expectedPreintegratedSize[1] !== 256) {
+      throw new Error(`schema ${cfg.schema_version} preintegrated_size must be 256×256`);
+    }
+  }
+  const sourceDimensions = finiteArray(cfg.source_dimensions, 3, 'source_dimensions', dimensions)
+    .map((v, i) => positiveInt(v, `source_dimensions[${i}]`));
+  const viewDefinitions = parseViewDefinitions(manifest, totalFrames, sourceDimensions);
+  const localViews = viewDefinitions.filter(view => !view.bundleUrl);
+  if (localViews.length === 0) throw new Error('at least one view must use the current bundle');
+  let activeView = localViews.find(view => view.id === preferredViewId)
+    || localViews.find(view => view.id === manifest.default_view) || localViews[0];
+  viewMode.replaceChildren(...viewDefinitions.map(view => {
+    const option = document.createElement('option');
+    option.value = view.id;
+    option.textContent = view.label;
+    return option;
+  }));
+  viewMode.value = activeView.id;
+  viewMode.disabled = true;
+  timelineInput.min = String(activeView.firstFrame);
+  timelineInput.max = String(activeView.lastFrame);
+  const spacing = finiteArray(cfg.spacing, 3, 'spacing', [1, 1, 1]);
+  if (spacing.some(value => value <= 0)) throw new Error('spacing must be positive XYZ values');
+  const atlasSize = finiteArray(cfg.atlas_size, 2, 'atlas_size').map((v, i) => positiveInt(v, `atlas_size[${i}]`));
+  const mainAtlas = parseLayout(cfg.main_atlas, 'main_atlas');
+  const helperAtlas = parseLayout(cfg.helper_atlas, 'helper_atlas');
+  if (mainAtlas.dimensions.some((value, i) => value !== dimensions[i])) {
+    throw new Error('main_atlas dimensions do not match volume dimensions');
+  }
+  let mainTileCount = dimensions[2];
+  let brickSize = [1, 1, 1];
+  let brickGridDimensions = [1, 1, 1];
+  let activeBricks = 0;
+  let totalBricks = 0;
+  let indirectionSize = [1, 1];
+  if (useSparseBricks) {
+    if (cfg.main_atlas.encoding !== 'sparse_brick_slices') {
+      throw new Error('schema 5 main_atlas.encoding must be sparse_brick_slices');
+    }
+    if (typeof cfg.indirection !== 'string' || cfg.indirection.length === 0) {
+      throw new Error('schema 5 requires an indirection PNG path');
+    }
+    brickSize = finiteArray(cfg.main_atlas.brick_size, 3, 'main_atlas.brick_size')
+      .map((v, i) => positiveInt(v, `main_atlas.brick_size[${i}]`));
+    brickGridDimensions = finiteArray(
+      cfg.main_atlas.brick_grid_dimensions, 3, 'main_atlas.brick_grid_dimensions'
+    ).map((v, i) => positiveInt(v, `main_atlas.brick_grid_dimensions[${i}]`));
+    const expectedGrid = dimensions.map((value, i) => Math.ceil(value / brickSize[i]));
+    if (brickGridDimensions.some((value, i) => value !== expectedGrid[i])) {
+      throw new Error(
+        `main_atlas.brick_grid_dimensions must be ceil(dimensions / brick_size), expected ${expectedGrid.join('×')}`
+      );
+    }
+    if (mainAtlas.tileSize[0] !== brickSize[0] || mainAtlas.tileSize[1] !== brickSize[1]) {
+      throw new Error('schema 5 main_atlas.tile_size must equal brick_size XY');
+    }
+    if ((brickGridDimensions[0] > 1 && mainAtlas.gutter[0] < 1) ||
+        (brickGridDimensions[1] > 1 && mainAtlas.gutter[1] < 1)) {
+      throw new Error('schema 5 main_atlas requires a one-pixel XY neighbour gutter');
+    }
+    totalBricks = positiveInt(cfg.main_atlas.total_bricks, 'main_atlas.total_bricks');
+    const expectedTotalBricks = brickGridDimensions.reduce((product, value) => product * value, 1);
+    if (totalBricks !== expectedTotalBricks) {
+      throw new Error(`main_atlas.total_bricks must be ${expectedTotalBricks}`);
+    }
+    activeBricks = Number(cfg.main_atlas.active_bricks);
+    if (!Number.isInteger(activeBricks) || activeBricks < 0 || activeBricks > totalBricks) {
+      throw new Error('main_atlas.active_bricks must be an integer in [0, total_bricks]');
+    }
+    if (cfg.main_atlas.union_across_frames !== true) {
+      throw new Error('schema 5 requires main_atlas.union_across_frames=true');
+    }
+    mainTileCount = activeBricks * brickSize[2];
+    const sliceCount = Number(cfg.main_atlas.slice_count);
+    if (!Number.isInteger(sliceCount) || sliceCount !== mainTileCount) {
+      throw new Error(`main_atlas.slice_count must equal active_bricks * brick_size.z (${mainTileCount})`);
+    }
+    const rawIndirectionSize = cfg.indirection_size ?? cfg.main_atlas.indirection_size;
+    indirectionSize = finiteArray(rawIndirectionSize, 2, 'indirection_size')
+      .map((v, i) => positiveInt(v, `indirection_size[${i}]`));
+    const expectedIndirectionSize = [
+      brickGridDimensions[0],
+      brickGridDimensions[1] * brickGridDimensions[2],
+    ];
+    if (indirectionSize.some((value, i) => value !== expectedIndirectionSize[i])) {
+      throw new Error(`indirection_size must be ${expectedIndirectionSize.join('×')}`);
+    }
+  } else {
+    if (mainAtlas.tileSize[0] !== dimensions[0] || mainAtlas.tileSize[1] !== dimensions[1]) {
+      throw new Error('main_atlas.tile_size must equal dimensions XY');
+    }
+  }
+  if (mainAtlas.cols * mainAtlas.rows < mainTileCount) {
+    throw new Error(`main_atlas has capacity for ${mainAtlas.cols * mainAtlas.rows} slices, needs ${mainTileCount}`);
+  }
+  if (helperAtlas.tileSize[0] !== helperAtlas.dimensions[0] ||
+      helperAtlas.tileSize[1] !== helperAtlas.dimensions[1]) {
+    throw new Error('helper_atlas.tile_size must equal helper dimensions XY');
+  }
+  if (helperAtlas.cols * helperAtlas.rows < helperAtlas.dimensions[2]) {
+    throw new Error('helper_atlas has too few Z tiles');
+  }
+  for (const layout of [mainAtlas, helperAtlas]) {
+    const requiredWidth = layout.origin[0] + layout.cols * layout.tileStride[0];
+    const requiredHeight = layout.origin[1] + layout.rows * layout.tileStride[1];
+    if (requiredWidth > atlasSize[0] || requiredHeight > atlasSize[1]) {
+      throw new Error('atlas layout exceeds encoded atlas_size');
+    }
+  }
+  for (let hz = 0; hz < helperAtlas.dimensions[2]; hz++) {
+    for (let mz = 0; mz < mainTileCount; mz++) {
+      if (tilesOverlap(helperAtlas, hz, mainAtlas, mz)) throw new Error(`helper tile ${hz} overlaps density tile ${mz}`);
+    }
+  }
+
+  const helperCfg = cfg.helper_atlas;
+  if (helperCfg.encoding !== 'tagged_illumination_or_empty_distance') throw new Error('unsupported helper encoding');
+  const tagSplit = Number(helperCfg.tag_split);
+  const emptyCodeRange = finiteArray(helperCfg.empty_code_range, 2, 'helper empty_code_range');
+  const lightCodeRange = finiteArray(helperCfg.light_code_range, 2, 'helper light_code_range');
+  const lightRange = finiteArray(helperCfg.light_range, 2, 'helper light_range');
+  const helperBlockSize = finiteArray(helperCfg.block_size, 3, 'helper block_size')
+    .map((v, i) => positiveInt(v, `helper block_size[${i}]`));
+  const visibleThreshold = Number(helperCfg.visible_threshold);
+  const alphaCutoff = Number(helperCfg.alpha_cutoff);
+  const maxSkipVoxels = Number(helperCfg.max_skip_voxels);
+  const skipSafety = Number(helperCfg.skip_safety);
+  if (![tagSplit, visibleThreshold, alphaCutoff, maxSkipVoxels, skipSafety].every(Number.isFinite)) {
+    throw new Error('helper scalar metadata must be finite');
+  }
+  if (!(emptyCodeRange[1] < tagSplit && lightCodeRange[0] > tagSplit)) throw new Error('helper tag ranges overlap');
+  const expectedHelperDimensions = dimensions.map((value, i) => Math.ceil(value / helperBlockSize[i]));
+  if (helperAtlas.dimensions.some((value, i) => value !== expectedHelperDimensions[i])) {
+    throw new Error('helper dimensions do not match ceil(volume dimensions / block_size)');
+  }
+
+  const configuredDprCap = Number(cfg.max_pixel_ratio);
+  const dprCap = Number.isFinite(configuredDprCap) && configuredDprCap > 0 ? configuredDprCap : 2;
+  const configuredPixelBudget = Number(cfg.max_render_pixels);
+  const maxRenderPixels = Number.isFinite(configuredPixelBudget) && configuredPixelBudget > 0 ? configuredPixelBudget : 2073600;
+  let activeRenderPixelBudget = maxRenderPixels;
+  let activeLinearSupersampling = 1;
+  const configuredTargetMs = Number(cfg.target_frame_ms);
+  const targetFrameMs = Number.isFinite(configuredTargetMs) && configuredTargetMs > 0 ? configuredTargetMs : 120;
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+  renderer.setClearColor(0x080a10, 1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const gl = renderer.getContext();
+  const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  if (atlasSize[0] > maxTextureSize || atlasSize[1] > maxTextureSize) {
+    throw new Error(
+      `atlas ${atlasSize.join('×')} exceeds this GPU's ${maxTextureSize}×${maxTextureSize} texture limit`
+    );
+  }
+  if (useSparseBricks && (indirectionSize[0] > maxTextureSize || indirectionSize[1] > maxTextureSize)) {
+    throw new Error(
+      `indirection ${indirectionSize.join('×')} exceeds this GPU's ${maxTextureSize}×${maxTextureSize} texture limit`
+    );
+  }
+  for (const [index, runtime] of runtimes.entries()) {
+    if (runtime.atlasSize.some(value => value > maxTextureSize)) {
+      throw new Error(`segment ${index} atlas ${runtime.atlasSize.join('×')} exceeds this GPU's ${maxTextureSize}×${maxTextureSize} texture limit`);
+    }
+    if (runtime.useSparseBricks && runtime.indirectionSize.some(value => value > maxTextureSize)) {
+      throw new Error(`segment ${index} indirection exceeds this GPU's texture limit`);
+    }
+    if (runtime.sourceDimensions.some((value, axis) => value !== sourceDimensions[axis])) {
+      throw new Error(`segment ${index} source_dimensions do not match segment 0`);
+    }
+    if (runtime.spacing.some((value, axis) => value !== spacing[axis])) {
+      throw new Error(`segment ${index} spacing does not match segment 0`);
+    }
+  }
+  let atlasMegapixels = atlasSize[0] * atlasSize[1] / 1e6;
+  const commonHardwareDecodePixels = 7680 * 4320;
+  let hardwareDecodeRisk = Math.max(...atlasSize) > 8192 ||
+    atlasSize[0] * atlasSize[1] > commonHardwareDecodePixels;
+  const rendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
+  const gpuName = rendererInfo
+    ? gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL)
+    : 'high-performance GPU requested';
+  document.body.insertBefore(renderer.domElement, document.body.firstChild);
+
+  let renderDirty = true;
+  function resizeRenderer() {
+    const budgetRatio = Math.sqrt(activeRenderPixelBudget / Math.max(innerWidth * innerHeight, 1));
+    const desiredRatio = (window.devicePixelRatio || 1) * activeLinearSupersampling;
+    const baseRatio = Math.min(desiredRatio, dprCap, budgetRatio);
+    renderer.setPixelRatio(Math.max(0.35, baseRatio));
+    renderer.setSize(innerWidth, innerHeight);
+    renderDirty = true;
+  }
+  resizeRenderer();
+
+  const scene = new THREE.Scene();
+  const simulationGroup = new THREE.Group();
+  simulationGroup.name = 'rigid MHD volume and field frame';
+  scene.add(simulationGroup);
+  const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.01, 100);
+  camera.up.set(0, 0, 1);
+  camera.position.set(1.25, -1.55, 1.05);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.07;
+  controls.addEventListener('change', () => { renderDirty = true; });
+  const cameraFocus = new THREE.Vector3();
+  let cameraDistance = 2.25;
+  // ArrayCamera shares scene traversal, sorting and video-texture updates for
+  // both eyes. Only the view/projection matrices and ray integration differ.
+  const stereo = new THREE.StereoCamera();
+  const stereoCamera = new THREE.ArrayCamera([stereo.cameraL, stereo.cameraR]);
+  stereoCamera.matrixAutoUpdate = false;
+  stereoCamera.matrixWorldAutoUpdate = false;
+  stereo.cameraL.viewport = new THREE.Vector4();
+  stereo.cameraR.viewport = new THREE.Vector4();
+  const stereoDrawingBuffer = new THREE.Vector2();
+
+  function setPresentationMode(mode) {
+    activePresentationMode = mode === 'VR' ? 'VR' : 'MONO';
+    presentationModeInput.textContent = `VR mode: ${activePresentationMode === 'VR' ? 'on' : 'off'}`;
+    presentationModeInput.setAttribute('aria-pressed', String(activePresentationMode === 'VR'));
+    stereoDepthControl.hidden = activePresentationMode !== 'VR';
+    document.body.classList.toggle('vr-mode', activePresentationMode === 'VR');
+    renderDirty = true;
+  }
+  presentationModeInput.addEventListener('click', () => {
+    setPresentationMode(activePresentationMode === 'VR' ? 'MONO' : 'VR');
+  });
+  stereoDepthInput.addEventListener('input', () => {
+    stereoDepth = Number(stereoDepthInput.value) / 100;
+    stereoDepthValue.textContent = `${Number(stereoDepthInput.value)}%`;
+    renderDirty = true;
+  });
+  stereoDepthInput.addEventListener('change', () => returnPlaybackFocus(stereoDepthInput));
+  fullscreenButton.disabled = typeof document.body.requestFullscreen !== 'function';
+  fullscreenButton.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.body.requestFullscreen();
+    } catch (error) {
+      fullscreenButton.title = `Fullscreen unavailable: ${error.message}`;
+      console.warn('Could not enter fullscreen', error);
+    }
+  });
+
+  function renderPresentation() {
+    if (activePresentationMode !== 'VR') {
+      renderer.render(scene, camera);
+      return;
+    }
+    camera.updateMatrixWorld();
+    camera.focus = Math.max(camera.near * 2, camera.position.distanceTo(controls.target));
+    stereo.eyeSep = cameraDistance * stereoDepth;
+    renderer.getDrawingBufferSize(stereoDrawingBuffer);
+    if (stereoDrawingBuffer.x < 2 || stereoDrawingBuffer.y < 1) {
+      renderer.render(scene, camera);
+      return;
+    }
+    const leftWidth = Math.floor(stereoDrawingBuffer.x / 2);
+    const rightWidth = stereoDrawingBuffer.x - leftWidth;
+    const height = stereoDrawingBuffer.y;
+    stereo.aspect = leftWidth / Math.max(height * camera.aspect, 1e-12);
+    stereo.update(camera);
+    // Device-pixel viewports exactly cover the canvas, including odd widths.
+    stereo.cameraL.viewport.set(0, 0, leftWidth, height);
+    stereo.cameraR.viewport.set(leftWidth, 0, rightWidth, height);
+    const widthRatio = leftWidth / Math.max(rightWidth, 1);
+    stereo.cameraR.projectionMatrix.elements[0] = stereo.cameraL.projectionMatrix.elements[0] * widthRatio;
+    stereo.cameraR.projectionMatrix.elements[8] = -stereo.cameraL.projectionMatrix.elements[8] * widthRatio;
+    for (const eye of stereoCamera.cameras) {
+      eye.matrixWorldInverse.copy(eye.matrixWorld).invert();
+      eye.near = camera.near;
+      eye.far = camera.far;
+    }
+    stereoCamera.matrixWorld.copy(camera.matrixWorld);
+    stereoCamera.matrixWorldInverse.copy(camera.matrixWorldInverse);
+    stereoCamera.projectionMatrix.copy(camera.projectionMatrix);
+    // Conservative union frustum: never cull an object visible to either eye,
+    // even when zooming close to the volume. Parallel eyes share depth sorting.
+    const nearHalfWidth = camera.near / Math.min(
+      stereo.cameraL.projectionMatrix.elements[0], stereo.cameraR.projectionMatrix.elements[0],
+    )
+      + stereo.eyeSep * 0.5 * (1 + camera.near / camera.focus);
+    stereoCamera.projectionMatrix.elements[0] = camera.near / nearHalfWidth;
+    renderer.render(scene, stereoCamera);
+    renderer.setViewport(0, 0, innerWidth, innerHeight);
+  }
+  let cinematicViewActive = false;
+  let cinematicLastTime = null;
+  let cinematicSpinPhase = 0;
+  let sceneTransformDirty = true;
+  const cinematicRotatedFocus = new THREE.Vector3();
+  const cinematicZAxis = new THREE.Vector3(0, 0, 1);
+  const cinematicSpinQuaternion = new THREE.Quaternion();
+  const losDirection = new THREE.Vector3();
+  let previousLosText = '';
+
+  function updateLosVector() {
+    losDirection.copy(camera.position);
+    if (losDirection.lengthSq() > 1e-20) losDirection.normalize();
+    else losDirection.set(0, 0, 0);
+    const text = `[${losDirection.x.toFixed(3)}, ${losDirection.y.toFixed(3)}, ${losDirection.z.toFixed(3)}]`;
+    if (text !== previousLosText) {
+      losVectorLabel.textContent = text;
+      previousLosText = text;
+    }
+  }
+
+  function resetSimulationTransform() {
+    simulationGroup.position.set(0, 0, 0);
+    simulationGroup.quaternion.identity();
+    sceneTransformDirty = true;
+  }
+
+  function setCameraPreset(preset) {
+    cinematicViewActive = false;
+    cinematicLastTime = null;
+    controls.enabled = true;
+    resetSimulationTransform();
+    const direction = new THREE.Vector3();
+    camera.up.set(0, 0, 1);
+    if (preset === 'x') direction.set(1, 0, 0);
+    else if (preset === 'y') direction.set(0, -1, 0);
+    else if (preset === 'z') {
+      camera.up.set(0, 1, 0);
+      direction.set(0, 0, 1);
+    } else {
+      direction.set(1.25, -1.55, 1.05).normalize();
+    }
+    camera.position.copy(cameraFocus).addScaledVector(direction, cameraDistance);
+    controls.target.copy(cameraFocus);
+    controls.update();
+    updateLosVector();
+    renderDirty = true;
+  }
+  setCameraPreset('iso');
+
+  if (embeddedBundle !== null) vid.removeAttribute('crossorigin');
+  // Manual looping waits for the first decoded video frame before updating
+  // field-line geometry. Native <video loop> can expose frame zero while its
+  // timeline callback still reports the final frame for one display interval.
+  primaryVideo.loop = false;
+  const secondaryVideo = primaryVideo.cloneNode(false);
+  secondaryVideo.removeAttribute('id');
+  secondaryVideo.loop = false;
+  secondaryVideo.muted = true;
+  secondaryVideo.playsInline = true;
+  secondaryVideo.style.display = 'none';
+  if (embeddedBundle !== null) secondaryVideo.removeAttribute('crossorigin');
+  document.body.appendChild(secondaryVideo);
+
+  function makeVideoFrameTexture(video) {
+    // Build the video texture manually rather than invoking THREE.VideoTexture,
+    // whose constructor installs a private recursive requestVideoFrameCallback.
+    // The marker is nevertheless required: Three.js uses it to upload mutable
+    // video frames with texImage2D instead of immutable texStorage2D. Omitting
+    // it produces an incomplete/empty sampler, especially across size changes.
+    const texture = new THREE.Texture(video);
+    texture.isVideoTexture = true;
+    // WebGLTextures calls update() for objects carrying the video marker. Frame
+    // readiness is driven by our one callback per slot, so this must not create
+    // another update loop or increment the texture version redundantly.
+    texture.update = () => {};
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.flipY = false;
+    texture.colorSpace = THREE.NoColorSpace;
+    return texture;
+  }
+  const volumeTexture = makeVideoFrameTexture(primaryVideo);
+  const secondaryVolumeTexture = makeVideoFrameTexture(secondaryVideo);
+
+  const textureLoader = new THREE.TextureLoader();
+  async function loadIndirection(runtime) {
+    if (!runtime.useSparseBricks) return null;
+    const sourceTexture = await textureLoader.loadAsync(resourceURL(runtime.cfg.indirection)).catch(error => {
+      throw new Error(`could not load indirection PNG ${runtime.cfg.indirection} (${error.message || 'image error'})`);
+    });
+    const pixels = validateIndirectionImage(
+      sourceTexture.image, runtime.indirectionSize, runtime.activeBricks
+    );
+    sourceTexture.dispose();
+    const texture = new THREE.DataTexture(
+      pixels,
+      runtime.indirectionSize[0],
+      runtime.indirectionSize[1],
+      THREE.RGBAFormat,
+      THREE.UnsignedByteType,
+    );
+    texture.minFilter = THREE.NearestFilter;
+    texture.magFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.unpackAlignment = 1;
+    // Byte row 0 maps to brickY=0, brickZ=0.
+    texture.flipY = false;
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.needsUpdate = true;
+    return texture;
+  }
+  const transferPath = cfg.transfer || 'transfer.png';
+  const transferTexture = await textureLoader.loadAsync(resourceURL(transferPath)).catch(error => {
+    throw new Error(`could not load transfer LUT ${transferPath} (${error.message || 'image error'})`);
+  });
+  const transferWidth = transferTexture.image?.naturalWidth || transferTexture.image?.width || 256;
+  transferTexture.minFilter = THREE.LinearFilter;
+  transferTexture.magFilter = THREE.LinearFilter;
+  transferTexture.generateMipmaps = false;
+  transferTexture.wrapS = THREE.ClampToEdgeWrapping;
+  transferTexture.wrapT = THREE.ClampToEdgeWrapping;
+  transferTexture.colorSpace = THREE.SRGBColorSpace;
+  // Dense schemas still bind a valid sampler even though uUseSparse is false.
+  const indirectionTexture = transferTexture;
+  populateScalarBar(null, cfg, clim);
+
+  let preintegratedTexture = transferTexture;
+  const preintegratedSize = new THREE.Vector2(1, 1);
+  if (usePreintegrated) {
+    preintegratedTexture = await textureLoader.loadAsync(resourceURL(cfg.preintegrated_transfer)).catch(error => {
+      throw new Error(
+        `could not load preintegrated LUT ${cfg.preintegrated_transfer} (${error.message || 'image error'})`
+      );
+    });
+    const imageWidth = preintegratedTexture.image?.naturalWidth || preintegratedTexture.image?.width || 0;
+    const imageHeight = preintegratedTexture.image?.naturalHeight || preintegratedTexture.image?.height || 0;
+    if (imageWidth !== expectedPreintegratedSize[0] || imageHeight !== expectedPreintegratedSize[1]) {
+      throw new Error(
+        `preintegrated transfer is ${imageWidth}×${imageHeight}; expected ${expectedPreintegratedSize.join('×')}`
+      );
+    }
+    preintegratedSize.set(imageWidth, imageHeight);
+    preintegratedTexture.minFilter = THREE.LinearFilter;
+    preintegratedTexture.magFilter = THREE.LinearFilter;
+    preintegratedTexture.generateMipmaps = false;
+    preintegratedTexture.wrapS = THREE.ClampToEdgeWrapping;
+    preintegratedTexture.wrapT = THREE.ClampToEdgeWrapping;
+    // Rows are start density and columns are end density in the PNG itself.
+    preintegratedTexture.flipY = false;
+    // RGB stores linear, unassociated colour; alpha stores unit extinction.
+    preintegratedTexture.colorSpace = THREE.NoColorSpace;
+  }
+
+  const configuredAdaptiveThreshold = Number(cfg.adaptive_threshold);
+  const adaptiveThreshold = THREE.MathUtils.clamp(
+    Number.isFinite(configuredAdaptiveThreshold) ? configuredAdaptiveThreshold : 0.04,
+    0,
+    1,
+  );
+
+  const configuredQuality = Number(cfg.samples_per_voxel);
+  const baseQuality = THREE.MathUtils.clamp(Number.isFinite(configuredQuality) ? configuredQuality : 0.8, 0.5, 1.25);
+  const minimumQuality = 0.3;
+  const volumeDiagonal = Math.hypot(
+    sourceDimensions[0] - 1,
+    sourceDimensions[1] - 1,
+    sourceDimensions[2] - 1,
+  );
+  const shaderStepBudget = Math.ceil(volumeDiagonal * 1.25);
+  let actualQuality = atlasMegapixels > 24
+    ? Math.max(minimumQuality, Math.min(baseQuality, 300 / Math.max(volumeDiagonal, 1)))
+    : baseQuality;
+  const performanceEpoch = performance.now();
+  const runtimePerformanceStates = runtimes.map(runtime => {
+    const megapixels = runtime.atlasSize[0] * runtime.atlasSize[1] / 1e6;
+    const diagonal = Math.hypot(
+      runtime.dimensions[0] - 1,
+      runtime.dimensions[1] - 1,
+      runtime.dimensions[2] - 1,
+    );
+    const diagonalRatio = Math.max(diagonal / Math.max(volumeDiagonal, 1), 1e-6);
+    const qualityCeiling = Math.max(
+      baseQuality,
+      Math.min(
+        3.0,
+        baseQuality * Math.sqrt(1 / diagonalRatio),
+        0.9 * shaderStepBudget / Math.max(diagonal, 1),
+      ),
+    );
+    const axisRatios = runtime.dimensions.map(
+      (value, axis) => Math.max((value - 1) / Math.max(sourceDimensions[axis] - 1, 1), 1e-6),
+    );
+    const projectedAreaRatio = Math.max(
+      axisRatios[0] * axisRatios[1],
+      axisRatios[0] * axisRatios[2],
+      axisRatios[1] * axisRatios[2],
+    );
+    const linearSupersampling = megapixels <= 8
+      ? Math.min(2, Math.pow(projectedAreaRatio, -0.25))
+      : 1;
+    return {
+      qualityCeiling,
+      qualityFloor: Math.min(minimumQuality, qualityCeiling),
+      actualQuality: megapixels > 24
+        ? Math.max(minimumQuality, Math.min(qualityCeiling, 300 / Math.max(diagonal, 1)))
+        : qualityCeiling,
+      linearSupersampling,
+      renderPixelBudget: maxRenderPixels * linearSupersampling * linearSupersampling,
+      frameTimes: [],
+      previousRenderTime: performanceEpoch,
+      lastReport: performanceEpoch,
+      recoveryWindows: 0,
+    };
+  });
+  let activePerformanceState = runtimePerformanceStates[0];
+  actualQuality = activePerformanceState.actualQuality;
+  activeRenderPixelBudget = activePerformanceState.renderPixelBudget;
+  activeLinearSupersampling = activePerformanceState.linearSupersampling;
+  const configuredDensity = Number(cfg.density_scale);
+  const initialDensity = THREE.MathUtils.clamp(Number.isFinite(configuredDensity) ? configuredDensity : 1, 0.1, 4);
+
+  const uniformLayout = layout => ({
+    origin: new THREE.Vector2(...layout.origin),
+    tileSize: new THREE.Vector2(...layout.tileSize),
+    tileStride: new THREE.Vector2(...layout.tileStride),
+    gutter: new THREE.Vector2(...layout.gutter),
+    grid: new THREE.Vector2(layout.cols, layout.rows),
+    depth: layout.dimensions[2],
+  });
+  const mainUniform = uniformLayout(mainAtlas);
+  const helperUniform = uniformLayout(helperAtlas);
+  const shaderMaxSteps = Math.ceil(
+    Math.hypot(
+      sourceDimensions[0] - 1,
+      sourceDimensions[1] - 1,
+      sourceDimensions[2] - 1,
+    ) * 1.25
+  ) + 8;
+  if (shaderMaxSteps > 1024) {
+    throw new Error(`volume requires ${shaderMaxSteps} shader steps; resample it or lower samples_per_voxel in the config`);
+  }
+
+  const material = new THREE.ShaderMaterial({
+    precision: 'highp',
+    uniforms: {
+      uVolume: { value: volumeTexture },
+      uIndirection: { value: indirectionTexture },
+      uUseSparse: { value: useSparseBricks ? 1 : 0 },
+      uIndirectionSize: { value: new THREE.Vector2(...indirectionSize) },
+      uBrickSize: { value: new THREE.Vector3(...brickSize) },
+      uBrickGridDimensions: { value: new THREE.Vector3(...brickGridDimensions) },
+      uMainSliceCount: { value: mainTileCount },
+      uTransfer: { value: volumeColorTexture },
+      uOpacityCurve: { value: opacityTexture },
+      uTransferWidth: { value: transferWidth },
+      uPreintegratedTransfer: { value: preintegratedTexture },
+      uPreintegratedSize: { value: preintegratedSize },
+      uUsePreintegrated: { value: usePreintegrated ? 1 : 0 },
+      uAdaptiveThreshold: { value: adaptiveThreshold },
+      uInvModel: { value: new THREE.Matrix4() },
+      uDimensions: { value: new THREE.Vector3(nx, ny, nz) },
+      uViewDimensions: { value: new THREE.Vector3(nx, ny, nz) },
+      uSampleOrigin: { value: new THREE.Vector3(0, 0, 0) },
+      uSampleScale: { value: new THREE.Vector3(1, 1, 1) },
+      uAtlasSize: { value: new THREE.Vector2(...atlasSize) },
+      uMainOrigin: { value: mainUniform.origin },
+      uMainTileSize: { value: mainUniform.tileSize },
+      uMainTileStride: { value: mainUniform.tileStride },
+      uMainGutter: { value: mainUniform.gutter },
+      uMainGrid: { value: mainUniform.grid },
+      uMainDepth: { value: mainUniform.depth },
+      uHelperOrigin: { value: helperUniform.origin },
+      uHelperTileSize: { value: helperUniform.tileSize },
+      uHelperTileStride: { value: helperUniform.tileStride },
+      uHelperGutter: { value: helperUniform.gutter },
+      uHelperGrid: { value: helperUniform.grid },
+      uHelperDepth: { value: helperUniform.depth },
+      uHelperDimensions: { value: new THREE.Vector3(...helperAtlas.dimensions) },
+      uHelperBlockSize: { value: new THREE.Vector3(...helperBlockSize) },
+      uVisibleThreshold: { value: visibleThreshold },
+      uAlphaCutoff: { value: alphaCutoff },
+      uEmptyCodeMax: { value: emptyCodeRange[1] },
+      uLightCodeMin: { value: lightCodeRange[0] },
+      uLightRange: { value: new THREE.Vector2(...lightRange) },
+      uMaxSkipVoxels: { value: maxSkipVoxels },
+      uSkipSafety: { value: skipSafety },
+      uSamplesPerVoxel: { value: actualQuality },
+      uDensityScale: { value: initialDensity },
+      uOpacityUnitDistance: { value: pyVistaOpacityUnitDistance([nx - 1, ny - 1, nz - 1]) },
+      uDensityWindow: { value: new THREE.Vector2(...densityWindow) },
+      uLighting: { value: THREE.MathUtils.clamp(BAKED_LIGHTING_STRENGTH, 0, 1) },
+    },
+
+    vertexShader: /* glsl */`
+      varying vec3 vWorld;
+      void main() {
+        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+        vWorld = worldPosition.xyz;
+        gl_Position = projectionMatrix * viewMatrix * worldPosition;
+      }
+    `,
+
+    fragmentShader: /* glsl */`
+      precision highp float;
+      uniform sampler2D uVolume;
+      uniform sampler2D uIndirection;
+      uniform sampler2D uTransfer;
+      uniform sampler2D uOpacityCurve;
+      uniform sampler2D uPreintegratedTransfer;
+      uniform float uTransferWidth;
+      uniform vec2 uPreintegratedSize;
+      uniform float uUsePreintegrated, uAdaptiveThreshold;
+      uniform float uUseSparse;
+      uniform vec2 uIndirectionSize;
+      uniform vec3 uBrickSize, uBrickGridDimensions;
+      uniform float uMainSliceCount;
+      uniform mat4 uInvModel;
+      uniform vec3 uDimensions, uViewDimensions, uSampleOrigin, uSampleScale;
+      uniform vec2 uAtlasSize;
+      uniform vec2 uMainOrigin, uMainTileSize, uMainTileStride, uMainGutter, uMainGrid;
+      uniform float uMainDepth;
+      uniform vec2 uHelperOrigin, uHelperTileSize, uHelperTileStride, uHelperGutter, uHelperGrid;
+      uniform float uHelperDepth;
+      uniform vec3 uHelperDimensions, uHelperBlockSize;
+      uniform float uVisibleThreshold, uAlphaCutoff;
+      uniform float uEmptyCodeMax, uLightCodeMin;
+      uniform vec2 uLightRange;
+      uniform float uMaxSkipVoxels, uSkipSafety;
+      uniform float uSamplesPerVoxel, uDensityScale, uOpacityUnitDistance, uLighting;
+      uniform vec2 uDensityWindow;
+      varying vec3 vWorld;
+
+      #define MAX_STEPS ${shaderMaxSteps}
+
+      vec2 atlasUV(
+        vec2 xy, float sliceIndex, vec2 origin, vec2 tileSize,
+        vec2 tileStride, vec2 gutter, vec2 grid, float depth
+      ) {
+        float zi = clamp(floor(sliceIndex + 0.5), 0.0, depth - 1.0);
+        // GLSL mod(zi, cols) is fragile at exact tile-row boundaries on some
+        // GLSL drivers: a division rounded just below an integer can address
+        // the nonexistent column cols. One wrong tile becomes an entire
+        // world-space Z sheet in volume rendering.  The half-index bias keeps
+        // the quotient safely inside the integer row before subtraction.
+        float row = floor((zi + 0.5) / grid.x);
+        float col = zi - row * grid.x;
+        vec2 pixel = origin + vec2(col, row) * tileStride + gutter
+                   + clamp(xy, 0.0, 1.0) * (tileSize - 1.0) + 0.5;
+        return pixel / uAtlasSize;
+      }
+
+      float sparseBrickSlot(vec3 brick) {
+        if (any(lessThan(brick, vec3(0.0))) ||
+            any(greaterThanEqual(brick, uBrickGridDimensions))) return -1.0;
+        vec2 pixel = vec2(brick.x, brick.y + brick.z * uBrickGridDimensions.y) + 0.5;
+        vec3 bytes = floor(texture2D(uIndirection, pixel / uIndirectionSize).rgb * 255.0 + 0.5);
+        float code = dot(bytes, vec3(1.0, 256.0, 65536.0));
+        return code - 1.0;
+      }
+
+      vec2 sparseAtlasUV(vec2 localXY, float sliceIndex) {
+        float zi = floor(sliceIndex + 0.5);
+        float row = floor((zi + 0.5) / uMainGrid.x);
+        float col = zi - row * uMainGrid.x;
+        vec2 pixel = uMainOrigin + vec2(col, row) * uMainTileStride + uMainGutter
+                   + localXY + 0.5;
+        return pixel / uAtlasSize;
+      }
+
+      float sampleSparseVoxel(vec3 voxelIndex) {
+        vec3 index = clamp(floor(voxelIndex + 0.5), vec3(0.0), uDimensions - 1.0);
+        vec3 brick = floor(index / uBrickSize);
+        float slot = sparseBrickSlot(brick);
+        if (slot < 0.0) return 0.0;
+        vec3 local = index - brick * uBrickSize;
+        float sliceIndex = slot * uBrickSize.z + local.z;
+        if (sliceIndex < 0.0 || sliceIndex >= uMainSliceCount) return 0.0;
+        return texture2D(uVolume, sparseAtlasUV(local.xy, sliceIndex)).r;
+      }
+
+      float sampleSparseDensity(vec3 globalIndex) {
+        vec3 lower = floor(globalIndex);
+        vec3 upper = min(lower + 1.0, uDimensions - 1.0);
+        vec3 fraction = globalIndex - lower;
+
+        // Correctness-first sparse reconstruction: every trilinear corner is
+        // addressed in physical XYZ space and independently resolved through
+        // the indirection table. Never let one hardware-filtered atlas lookup
+        // cross a brick/tile seam. This costs eight exact texel reads, but it
+        // makes an unrelated packed tile mathematically unable to become an
+        // opaque world-space slab. Optimise only after this reference path has
+        // been visually validated on the toy bundle.
+        float d000 = sampleSparseVoxel(lower);
+        float d100 = sampleSparseVoxel(vec3(upper.x, lower.y, lower.z));
+        float d010 = sampleSparseVoxel(vec3(lower.x, upper.y, lower.z));
+        float d110 = sampleSparseVoxel(vec3(upper.xy, lower.z));
+        float d001 = sampleSparseVoxel(vec3(lower.xy, upper.z));
+        float d101 = sampleSparseVoxel(vec3(upper.x, lower.y, upper.z));
+        float d011 = sampleSparseVoxel(vec3(lower.x, upper.yz));
+        float d111 = sampleSparseVoxel(upper);
+        float d00 = mix(d000, d100, fraction.x);
+        float d10 = mix(d010, d110, fraction.x);
+        float d01 = mix(d001, d101, fraction.x);
+        float d11 = mix(d011, d111, fraction.x);
+        return mix(mix(d00, d10, fraction.y), mix(d01, d11, fraction.y), fraction.z);
+      }
+
+      float sampleDensity(vec3 p) {
+        if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 0.0;
+        vec3 globalIndex = p * (uDimensions - 1.0);
+        if (uUseSparse > 0.5) return sampleSparseDensity(globalIndex);
+        float z = p.z * (uMainDepth - 1.0);
+        float z0 = floor(z);
+        float z1 = min(z0 + 1.0, uMainDepth - 1.0);
+        float d0 = texture2D(uVolume, atlasUV(p.xy, z0, uMainOrigin, uMainTileSize, uMainTileStride, uMainGutter, uMainGrid, uMainDepth)).r;
+        float d1 = texture2D(uVolume, atlasUV(p.xy, z1, uMainOrigin, uMainTileSize, uMainTileStride, uMainGutter, uMainGrid, uMainDepth)).r;
+        return mix(d0, d1, z - z0);
+      }
+
+      float helperTexel(vec3 index) {
+        vec2 denominator = max(uHelperDimensions.xy - 1.0, vec2(1.0));
+        vec2 xy = index.xy / denominator;
+        return texture2D(uVolume, atlasUV(xy, index.z, uHelperOrigin, uHelperTileSize, uHelperTileStride, uHelperGutter, uHelperGrid, uHelperDepth)).r;
+      }
+
+      // Empty-space distance is categorical data. Fetch the exact macrocell
+      // texel; interpolating its tag with lighting can create unsafe skips.
+      float sampleHelperNearest(vec3 p) {
+        vec3 mainIndex = clamp(p, 0.0, 1.0) * (uDimensions - 1.0);
+        vec3 index = floor(mainIndex / uHelperBlockSize);
+        index = clamp(index, vec3(0.0), uHelperDimensions - 1.0);
+        return helperTexel(index);
+      }
+
+      // Lighting is smooth display data, so interpolate it between macrocell
+      // centres. A mixed/empty tag is handled later by falling back to 1.0.
+      float sampleHelperLighting(vec3 p) {
+        vec3 mainIndex = clamp(p, 0.0, 1.0) * (uDimensions - 1.0);
+        vec3 coordinate = (mainIndex - 0.5 * (uHelperBlockSize - 1.0)) / uHelperBlockSize;
+        coordinate = clamp(coordinate, vec3(0.0), uHelperDimensions - 1.0);
+        float z = coordinate.z;
+        float z0 = floor(z);
+        vec2 denominator = max(uHelperDimensions.xy - 1.0, vec2(1.0));
+        vec2 xy = coordinate.xy / denominator;
+        float h0 = texture2D(uVolume, atlasUV(xy, z0, uHelperOrigin, uHelperTileSize, uHelperTileStride, uHelperGutter, uHelperGrid, uHelperDepth)).r;
+        float h1 = texture2D(uVolume, atlasUV(xy, min(z0 + 1.0, uHelperDepth - 1.0), uHelperOrigin, uHelperTileSize, uHelperTileStride, uHelperGutter, uHelperGrid, uHelperDepth)).r;
+        return mix(h0, h1, z - z0);
+      }
+
+      float displayDensity(float density) {
+        return clamp(
+          (density - uDensityWindow.x) / max(uDensityWindow.y - uDensityWindow.x, 1e-6),
+          0.0,
+          1.0
+        );
+      }
+
+      vec4 classify(float density) {
+        density = displayDensity(density);
+        float u = (clamp(density, 0.0, 1.0) * (uTransferWidth - 1.0) + 0.5) / uTransferWidth;
+        return texture2D(uTransfer, vec2(u, 0.5));
+      }
+
+      float opacityAt(float density) {
+        density = displayDensity(density);
+        float u = (clamp(density, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
+        return texture2D(uOpacityCurve, vec2(u, 0.5)).r;
+      }
+
+      float extinctionAt(float density) {
+        float alpha = opacityAt(density);
+        return -log(max(1.0 - alpha, 1.0 / 255.0)) / max(uOpacityUnitDistance, 1e-6);
+      }
+
+      float integratedOpacity(float densityStart, float densityEnd) {
+        float densityMid = 0.5 * (densityStart + densityEnd);
+        return (extinctionAt(densityStart) + 4.0 * extinctionAt(densityMid) + extinctionAt(densityEnd)) / 6.0;
+      }
+
+      vec4 classifySegment(float densityStart, float densityEnd) {
+        return classify(0.5 * (densityStart + densityEnd));
+      }
+
+      float bakedLighting(vec3 p) {
+        float helper = sampleHelperLighting(p);
+        if (helper < uLightCodeMin) return 1.0;
+        float code = clamp((helper - uLightCodeMin) / max(1.0 - uLightCodeMin, 1e-6), 0.0, 1.0);
+        return mix(uLightRange.x, uLightRange.y, code);
+      }
+
+      void accumulateSegment(
+        inout vec4 accumulated, vec4 segment, float curveOpacity,
+        float voxelDistance, float bakedLight
+      ) {
+        float tau = max(curveOpacity, 0.0);
+        if (tau <= 1e-6) return;
+        float alpha = 1.0 - exp(-tau * uDensityScale * voxelDistance);
+        vec3 colour = segment.rgb * mix(1.0, bakedLight, uLighting);
+        accumulated.rgb += (1.0 - accumulated.a) * alpha * colour;
+        accumulated.a += (1.0 - accumulated.a) * alpha;
+      }
+
+      vec2 boxHit(vec3 ro, vec3 rd) {
+        vec3 signSafe = step(vec3(0.0), rd) * 2.0 - 1.0;
+        vec3 safe = signSafe * max(abs(rd), vec3(1e-7));
+        vec3 a = (-0.5 - ro) / safe;
+        vec3 b = ( 0.5 - ro) / safe;
+        vec3 nearPlane = min(a, b), farPlane = max(a, b);
+        return vec2(max(max(nearPlane.x, nearPlane.y), nearPlane.z),
+                    min(min(farPlane.x, farPlane.y), farPlane.z));
+      }
+
+      float interleavedNoise(vec2 pixel) {
+        return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+      }
+
+      void main() {
+        vec3 worldRay = normalize(vWorld - cameraPosition);
+        vec3 rayOrigin = (uInvModel * vec4(cameraPosition, 1.0)).xyz;
+        vec3 rayDirection = normalize((uInvModel * vec4(worldRay, 0.0)).xyz);
+        vec2 hit = boxHit(rayOrigin, rayDirection);
+        if (hit.x > hit.y || hit.y < 0.0) discard;
+
+        float tNear = max(hit.x, 0.0), tFar = hit.y;
+        vec3 intervals = max(uViewDimensions - 1.0, vec3(1.0));
+        float voxelRate = max(length(rayDirection * intervals), 1e-6);
+        float baseStep = 1.0 / max(voxelRate * uSamplesPerVoxel, 1.0);
+        float t = tNear + interleavedNoise(gl_FragCoord.xy) * min(baseStep, tFar - tNear);
+        vec4 accumulated = vec4(0.0);
+        bool reuseDensity = false;
+        float nextDensity = 0.0;
+
+        for (int i = 0; i < MAX_STEPS; i++) {
+          if (t >= tFar) break;
+          vec3 viewPoint = rayOrigin + rayDirection * t + 0.5;
+          vec3 p = uSampleOrigin + viewPoint * uSampleScale;
+          float density;
+          if (uUsePreintegrated > 0.5 && reuseDensity) {
+            density = nextDensity;
+            reuseDensity = false;
+          } else {
+            density = sampleDensity(p);
+          }
+
+          if (uUsePreintegrated > 0.5) {
+            // Query the categorical helper for every segment start.  A guard
+            // cell must constrain sampling even when its first density happens
+            // to sit just above the visibility threshold: two similar-looking
+            // endpoints can still enclose a one-voxel HDR peak.
+            float helper = sampleHelperNearest(p);
+            bool inGuard = helper > uEmptyCodeMax;
+            if (!inGuard && density < uVisibleThreshold) {
+              float skipVoxels = clamp(helper / max(uEmptyCodeMax, 1e-6), 0.0, 1.0) * uMaxSkipVoxels;
+              float safeSkip = skipVoxels * uSkipSafety / voxelRate;
+              // Close to a guard the encoded conservative distance is zero.
+              // Fall back to at most one voxel there; using baseStep could
+              // jump across the complete guard at low auto-quality settings.
+              t += max(min(baseStep, 1.0 / voxelRate), safeSkip);
+              continue;
+            }
+
+            // Auto-quality may use a coarse base step for a huge volume.  In a
+            // guard macrocell, cap it at one voxel so a late, compact core
+            // cannot fall between all sample points and disappear.
+            float guardedStep = inGuard ? min(baseStep, 1.0 / voxelRate) : baseStep;
+            float segmentDistance = min(guardedStep, tFar - t);
+            float voxelDistance = segmentDistance * voxelRate;
+            vec3 endViewPoint = rayOrigin + rayDirection * (t + segmentDistance) + 0.5;
+            vec3 endPoint = uSampleOrigin + endViewPoint * uSampleScale;
+            float densityEnd = sampleDensity(endPoint);
+            bool endpointsVisible = max(density, densityEnd) >= uVisibleThreshold;
+            bool gradientAdaptive =
+              abs(densityEnd - density) > uAdaptiveThreshold * max(voxelDistance, 1e-3);
+            // Always inspect the midpoint in a guard cell.  Gradient-only
+            // refinement cannot detect a symmetric peak whose endpoints are
+            // both low and nearly equal.
+            bool sampleMidpoint = inGuard || gradientAdaptive;
+            vec3 midpointViewPoint = rayOrigin + rayDirection * (t + 0.5 * segmentDistance) + 0.5;
+            vec3 midpoint = uSampleOrigin + midpointViewPoint * uSampleScale;
+            float densityMid = 0.0;
+            if (sampleMidpoint) densityMid = sampleDensity(midpoint);
+            bool midpointVisible = sampleMidpoint && densityMid >= uVisibleThreshold;
+
+            if (endpointsVisible || midpointVisible) {
+              float bakedLight = bakedLighting(midpoint);
+              if (gradientAdaptive || midpointVisible) {
+                accumulateSegment(
+                  accumulated, classifySegment(density, densityMid),
+                  integratedOpacity(density, densityMid), 0.5 * voxelDistance, bakedLight
+                );
+                accumulateSegment(
+                  accumulated, classifySegment(densityMid, densityEnd),
+                  integratedOpacity(densityMid, densityEnd), 0.5 * voxelDistance, bakedLight
+                );
+              } else {
+                accumulateSegment(
+                  accumulated, classifySegment(density, densityEnd),
+                  integratedOpacity(density, densityEnd), voxelDistance, bakedLight
+                );
+              }
+              if (accumulated.a > 0.985) break;
+            }
+            // The endpoint is exactly the next start only for a complete,
+            // unskipped base segment. Never carry this across the clipped
+            // final segment or the categorical empty-space skip path.
+            if (segmentDistance >= guardedStep * 0.9999) {
+              nextDensity = densityEnd;
+              reuseDensity = true;
+            }
+            t += guardedStep;
+          } else {
+            // Schema 3 keeps the original point-classification path.
+            if (density >= uVisibleThreshold) {
+              vec4 transfer = classify(density);
+              float curveOpacity = extinctionAt(density);
+              if (curveOpacity > 1e-6) {
+                vec3 colour = transfer.rgb * mix(1.0, bakedLighting(p), uLighting);
+                float voxelDistance = min(baseStep, tFar - t) * voxelRate;
+                float alpha = 1.0 - exp(-curveOpacity * uDensityScale * voxelDistance);
+                accumulated.rgb += (1.0 - accumulated.a) * alpha * colour;
+                accumulated.a += (1.0 - accumulated.a) * alpha;
+                if (accumulated.a > 0.985) break;
+              }
+              t += baseStep;
+            } else {
+              float helper = sampleHelperNearest(p);
+              float skipVoxels = 0.0;
+              if (helper <= uEmptyCodeMax) {
+                skipVoxels = clamp(helper / max(uEmptyCodeMax, 1e-6), 0.0, 1.0) * uMaxSkipVoxels;
+              }
+              float safeSkip = skipVoxels * uSkipSafety / voxelRate;
+              t += max(min(baseStep, 1.0 / voxelRate), safeSkip);
+            }
+          }
+        }
+
+        if (accumulated.a < 0.0005) discard;
+        gl_FragColor = vec4(accumulated.rgb / max(accumulated.a, 1e-6), accumulated.a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <premultiplied_alpha_fragment>
+      }
+    `,
+    side: THREE.BackSide,
+    transparent: true,
+    premultipliedAlpha: true,
+    depthWrite: false,
+  });
+
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
+  simulationGroup.add(mesh);
+  const sourceExtent = new THREE.Vector3(
+    (sourceDimensions[0] - 1) * spacing[0],
+    (sourceDimensions[1] - 1) * spacing[1],
+    (sourceDimensions[2] - 1) * spacing[2],
+  );
+  const sourceNormalisation = Math.max(sourceExtent.x, sourceExtent.y, sourceExtent.z, 1e-12);
+  const sourceDisplayExtent = sourceExtent.clone().multiplyScalar(1 / sourceNormalisation);
+  const canvasCellDisplayExtent = new THREE.Vector3(
+    sourceDimensions[0] * spacing[0],
+    sourceDimensions[1] * spacing[1],
+    sourceDimensions[2] * spacing[2],
+  ).multiplyScalar(1 / sourceNormalisation);
+  const canvasOutline = new THREE.Box3Helper(
+    new THREE.Box3(
+      canvasCellDisplayExtent.clone().multiplyScalar(-0.5),
+      canvasCellDisplayExtent.clone().multiplyScalar(0.5),
+    ),
+    0x667080,
+  );
+  canvasOutline.name = 'periodic-unwrapped canvas3d evolution AABB';
+  simulationGroup.add(canvasOutline);
+  const coreOutline = new THREE.Group();
+  coreOutline.name = 'current CoreCube component cell AABBs';
+  simulationGroup.add(coreOutline);
+
+  function updateCoreOutlines(componentBounds) {
+    while (coreOutline.children.length < componentBounds.length) {
+      coreOutline.add(new THREE.Box3Helper(new THREE.Box3(), 0x65d6a6));
+    }
+    coreOutline.children.forEach((helper, index) => {
+      helper.visible = index < componentBounds.length;
+      if (!helper.visible) return;
+      const bounds = componentBounds[index];
+      helper.box.min.set(...bounds[0].map(sourceCellCoordinateToWorld));
+      helper.box.max.set(...bounds[1].map(sourceCellCoordinateToWorld));
+    });
+    coreOutline.visible = coreBoundsToggle.checked;
+    coreOutline.updateMatrixWorld(true);
+  }
+  const axes = new THREE.AxesHelper(0.22);
+  axes.position.copy(canvasCellDisplayExtent).multiplyScalar(-0.5);
+  simulationGroup.add(axes);
+
+  function sourceCellCoordinateToWorld(value, axis) {
+    return (value * spacing[axis] - sourceExtent.getComponent(axis) * 0.5) / sourceNormalisation;
+  }
+
+  function bitIsSet(bytes, index) {
+    return bytes !== null && (bytes[index >> 3] & (1 << (index & 7))) !== 0;
+  }
+
+  function encodedFieldQuantile(fieldStrength, valid, visibility, pointsPerLine, quantile) {
+    const histogram = new Uint32Array(65536);
+    let count = 0;
+    for (let index = 0; index < fieldStrength.length; index++) {
+      const lineOffset = Math.floor(index / pointsPerLine);
+      if (!bitIsSet(valid, index) || visibility[lineOffset] === 0) continue;
+      histogram[fieldStrength[index]]++;
+      count++;
+    }
+    if (count === 0) return 0;
+    const target = THREE.MathUtils.clamp(quantile, 0, 1) * Math.max(count - 1, 0);
+    let cumulative = 0;
+    for (let value = 0; value < histogram.length; value++) {
+      cumulative += histogram[value];
+      if (cumulative > target) return value;
+    }
+    return 65535;
+  }
+
+  async function loadStreamlineData() {
+    const metadata = manifest.streamlines;
+    if (!metadata?.asset) return null;
+    const response = await fetch(resourceURL(metadata.asset), { cache: 'force-cache' });
+    if (!response.ok) throw new Error(`${metadata.asset}: HTTP ${response.status}`);
+    let payload;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      throw new Error(`${metadata.asset} is not valid JSON (${error.message || error})`);
+    }
+    if (![1, 2].includes(payload.schema_version) || payload.encoding !== 'uint16_xyz_base64') {
+      throw new Error('unsupported streamline sidecar; expected schema 1 or 2 uint16_xyz_base64');
+    }
+    const frames = positiveInt(payload.frames, 'streamlines.frames');
+    const lines = positiveInt(payload.lines, 'streamlines.lines');
+    const activeLines = positiveInt(payload.active_lines ?? lines, 'streamlines.active_lines');
+    const pointsPerLine = positiveInt(payload.points_per_line, 'streamlines.points_per_line');
+    if (activeLines > lines) throw new Error('streamlines.active_lines cannot exceed lines');
+    if (frames !== totalFrames) throw new Error('streamline and volume frame counts do not match');
+    if (payload.axis_order !== 'XYZ') throw new Error('streamline axis_order must be XYZ');
+    const dimensions = finiteArray(payload.source_dimensions, 3, 'streamlines.source_dimensions')
+      .map((value, axis) => positiveInt(value, `streamlines.source_dimensions[${axis}]`));
+    if (dimensions.some((value, axis) => value !== sourceDimensions[axis])) {
+      throw new Error('streamline and volume source dimensions do not match');
+    }
+    const pointCount = frames * lines * pointsPerLine;
+    const pointBytes = bytesFromBase64(payload.points_u16_base64, 'streamlines.points_u16_base64');
+    const valid = bytesFromBase64(payload.valid_bits_base64, 'streamlines.valid_bits_base64');
+    const confidence = bytesFromBase64(payload.confidence_u8_base64, 'streamlines.confidence_u8_base64');
+    const visibility = payload.visibility_u8_base64
+      ? bytesFromBase64(payload.visibility_u8_base64, 'streamlines.visibility_u8_base64')
+      : new Uint8Array(frames * lines).fill(255);
+    const seedValid = payload.seed_valid_bits_base64
+      ? bytesFromBase64(payload.seed_valid_bits_base64, 'streamlines.seed_valid_bits_base64')
+      : null;
+    const fieldStrengthBytes = payload.field_strength_u16_base64
+      ? bytesFromBase64(payload.field_strength_u16_base64, 'streamlines.field_strength_u16_base64')
+      : new Uint8Array(pointCount * 2);
+    if (pointBytes.byteLength !== pointCount * 3 * 2) {
+      throw new Error(`streamline point buffer has ${pointBytes.byteLength} bytes; expected ${pointCount * 3 * 2}`);
+    }
+    if (valid.byteLength !== Math.ceil(pointCount / 8)) {
+      throw new Error(`streamline validity buffer has ${valid.byteLength} bytes; expected ${Math.ceil(pointCount / 8)}`);
+    }
+    if (confidence.byteLength !== frames * lines || visibility.byteLength !== frames * lines) {
+      throw new Error('streamline line-property buffers do not match frames × lines');
+    }
+    if (seedValid !== null && seedValid.byteLength !== Math.ceil(frames * lines / 8)) {
+      throw new Error('streamline seed-validity buffer has the wrong size');
+    }
+    if (fieldStrengthBytes.byteLength !== pointCount * 2) {
+      throw new Error('streamline field-strength buffer has the wrong size');
+    }
+    const fieldStrength = littleEndianUint16(fieldStrengthBytes);
+    const fieldStrengthRange = finiteArray(payload.field_strength_range, 2, 'field_strength_range', [0, 1]);
+    const fieldStrengthSpan = Math.max(fieldStrengthRange[1] - fieldStrengthRange[0], 1e-20);
+    const robustEncoded = [
+      encodedFieldQuantile(fieldStrength, valid, visibility, pointsPerLine, 0.01),
+      encodedFieldQuantile(fieldStrength, valid, visibility, pointsPerLine, 0.995),
+    ];
+    const computedRobustRange = robustEncoded.map(value =>
+      fieldStrengthRange[0] + value / 65535 * fieldStrengthSpan
+    );
+    const fieldStrengthRobustRange = Array.isArray(payload.field_strength_display_range)
+      ? finiteArray(payload.field_strength_display_range, 2, 'field_strength_display_range')
+      : computedRobustRange;
+    const fieldStrengthUnits = String(
+      payload.field_strength_units || metadata.field_strength_units || 'code units',
+    );
+    const fallbackBounds = Array.from({ length: frames }, () => [
+      [-0.5, -0.5, -0.5],
+      dimensions.map(value => value - 0.5),
+    ]);
+    const coreComponentCellBounds = parseCoreComponentBounds(payload, frames, fallbackBounds);
+    return {
+      ...payload,
+      frames,
+      lines,
+      activeLines,
+      pointsPerLine,
+      dimensions,
+      points: littleEndianUint16(pointBytes),
+      valid,
+      confidence,
+      visibility,
+      seedValid,
+      fieldStrength,
+      fieldStrengthRange,
+      fieldStrengthRobustRange,
+      fieldStrengthUnits,
+      coreComponentCellBounds,
+    };
+  }
+
+  function createStreamlineController(data) {
+    if (!data) return null;
+    const group = new THREE.Group();
+    group.name = 'instantaneous B-field streamlines';
+    group.renderOrder = 3;
+    simulationGroup.add(group);
+    const lineObjects = [];
+    const seedObjects = [];
+    const validRanges = [];
+    const seedGeometry = new THREE.SphereGeometry(0.0035, 9, 7);
+    for (let lineIndex = 0; lineIndex < data.lines; lineIndex++) {
+      const positions = new Float32Array(data.pointsPerLine * 3);
+      const colors = new Float32Array(data.pointsPerLine * 3);
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geometry.setDrawRange(0, 0);
+      const line = new THREE.Line(
+        geometry,
+        new THREE.LineBasicMaterial({
+          vertexColors: true, transparent: true, opacity: 0.98,
+          depthTest: false, depthWrite: false, toneMapped: false,
+        }),
+      );
+      line.frustumCulled = false;
+      line.renderOrder = 3;
+      group.add(line);
+      lineObjects.push(line);
+      const seed = new THREE.Mesh(
+        seedGeometry,
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff, transparent: true, opacity: 0.9,
+          depthTest: false, depthWrite: false,
+        }),
+      );
+      seed.visible = false;
+      seed.renderOrder = 4;
+      group.add(seed);
+      seedObjects.push(seed);
+      validRanges.push([0, -1]);
+    }
+
+    let currentFrame = -1;
+    let currentColourState = '';
+    function update(frameIndex) {
+      const frame = THREE.MathUtils.clamp(Math.round(frameIndex), 0, data.frames - 1);
+      const colourState = fieldColormap.value;
+      const colormapChanged = currentColourState !== colourState;
+      const displayRange = selectedFieldRange(data);
+      const fullSpan = Math.max(data.fieldStrengthRange[1] - data.fieldStrengthRange[0], 1e-20);
+      const displaySpan = Math.max(displayRange[1] - displayRange[0], 1e-20);
+      for (let lineIndex = 0; lineIndex < data.lines; lineIndex++) {
+        const line = lineObjects[lineIndex];
+        const positions = line.geometry.attributes.position.array;
+        const colors = line.geometry.attributes.color.array;
+        let [firstValid, lastValid] = validRanges[lineIndex];
+        if (frame !== currentFrame || colormapChanged) {
+          firstValid = data.pointsPerLine;
+          lastValid = -1;
+          for (let pointIndex = 0; pointIndex < data.pointsPerLine; pointIndex++) {
+            const flatPoint = (frame * data.lines + lineIndex) * data.pointsPerLine + pointIndex;
+            const pointBase = flatPoint * 3;
+            for (let axis = 0; axis < 3; axis++) {
+              const pixel = data.points[pointBase + axis] / 65535 * (data.dimensions[axis] - 1);
+              const physical = pixel * spacing[axis] - sourceExtent.getComponent(axis) * 0.5;
+              positions[pointIndex * 3 + axis] = physical / sourceNormalisation;
+            }
+            const physicalStrength = data.fieldStrengthRange[0]
+              + data.fieldStrength[flatPoint] / 65535 * fullSpan;
+            const color = sampleColormap(
+              fieldColormap.value,
+              THREE.MathUtils.clamp((physicalStrength - displayRange[0]) / displaySpan, 0, 1),
+            );
+            colors[pointIndex * 3] = color[0];
+            colors[pointIndex * 3 + 1] = color[1];
+            colors[pointIndex * 3 + 2] = color[2];
+            if (bitIsSet(data.valid, flatPoint)) {
+              firstValid = Math.min(firstValid, pointIndex);
+              lastValid = Math.max(lastValid, pointIndex);
+            }
+          }
+          validRanges[lineIndex] = [firstValid, lastValid];
+          line.geometry.attributes.position.needsUpdate = true;
+          line.geometry.attributes.color.needsUpdate = true;
+          line.geometry.computeBoundingSphere();
+          line.geometry.setDrawRange(firstValid, Math.max(lastValid - firstValid + 1, 0));
+        }
+        const lineOffset = frame * data.lines + lineIndex;
+        const visibility = data.visibility[lineOffset] / 255;
+        line.material.opacity = visibility * 0.98;
+        line.visible = group.visible && visibility > 0 && lastValid - firstValid >= 1;
+        const seed = seedObjects[lineIndex];
+        const seedIsValid = data.seedValid === null
+          ? lineIndex < data.activeLines
+          : bitIsSet(data.seedValid, lineOffset);
+        if (seedIsValid && lastValid >= firstValid) {
+          const center = Math.floor(data.pointsPerLine / 2);
+          seed.position.fromArray(positions, center * 3);
+          seed.material.color.fromArray(colors, center * 3);
+          seed.material.opacity = visibility * 0.98;
+          seed.visible = group.visible && seedToggle.checked && visibility > 0;
+        } else {
+          seed.visible = false;
+        }
+      }
+      updateCoreOutlines(data.coreComponentCellBounds[frame]);
+      currentFrame = frame;
+      currentColourState = colourState;
+      renderDirty = true;
+    }
+
+    function setVisible(visible) {
+      group.visible = visible;
+      update(currentFrame < 0 ? 0 : currentFrame);
+    }
+
+    function setSeedVisible() {
+      saveViewerSettings();
+      update(currentFrame < 0 ? 0 : currentFrame);
+    }
+
+    function updateColormap() {
+      saveViewerSettings();
+      updateFieldScalarBar(data);
+      currentColourState = '';
+      update(currentFrame < 0 ? 0 : currentFrame);
+    }
+
+    return { data, group, update, setVisible, setSeedVisible, updateColormap };
+  }
+
+  const streamlineData = await loadStreamlineData();
+  const streamlineController = createStreamlineController(streamlineData);
+  if (streamlineController === null) {
+    streamlineToggle.checked = false;
+    streamlineToggle.disabled = true;
+    seedToggle.disabled = true;
+    fieldColormap.disabled = true;
+    coreBoundsToggle.disabled = true;
+    coreOutline.visible = false;
+    document.getElementById('fieldScalarBar').style.display = 'none';
+  } else {
+    updateFieldScalarBar(streamlineData);
+    streamlineController.update(0);
+  }
+  streamlineToggle.addEventListener('change', () => {
+    streamlineController?.setVisible(streamlineToggle.checked);
+    saveViewerSettings();
+  });
+  seedToggle.addEventListener('change', () => streamlineController?.setSeedVisible());
+  fieldColormap.addEventListener('change', () => streamlineController?.updateColormap());
+  canvasBoundsToggle.addEventListener('change', () => {
+    canvasOutline.visible = canvasBoundsToggle.checked;
+    renderDirty = true;
+    saveViewerSettings();
+  });
+  coreBoundsToggle.addEventListener('change', () => {
+    coreOutline.visible = coreBoundsToggle.checked;
+    renderDirty = true;
+    saveViewerSettings();
+  });
+
+  function applyMeshRuntime(runtime) {
+    const cropOrigin = finiteArray(runtime.cfg.crop_origin, 3, 'crop_origin', [0, 0, 0]);
+    const runtimeUpper = runtime.dimensions.map((value, axis) => cropOrigin[axis] + value - 1);
+    const desiredLower = activeView.sourceCellBounds[0].map(value => value + 0.5);
+    const desiredUpper = activeView.sourceCellBounds[1].map(value => value - 0.5);
+    const viewLower = desiredLower.map((value, axis) => Math.max(value, cropOrigin[axis]));
+    const viewUpper = desiredUpper.map((value, axis) => Math.min(value, runtimeUpper[axis]));
+    if (viewUpper.some((value, axis) => value < viewLower[axis])) {
+      throw new Error(`view ${activeView.id} does not overlap the active volume segment`);
+    }
+    const storageIntervals = runtime.dimensions.map(value => Math.max(value - 1, 1));
+    const viewIntervals = viewUpper.map((value, axis) => value - viewLower[axis]);
+    const viewDimensions = viewIntervals.map(value => Math.max(value + 1, 1));
+    const sampleOrigin = viewLower.map((value, axis) => (value - cropOrigin[axis]) / storageIntervals[axis]);
+    const sampleScale = viewIntervals.map((value, axis) => value / storageIntervals[axis]);
+    const viewExtent = new THREE.Vector3(...viewIntervals.map((value, axis) => value * spacing[axis]));
+    const viewCentre = new THREE.Vector3(...viewLower.map((value, axis) => value * spacing[axis]))
+      .addScaledVector(viewExtent, 0.5);
+    const sourceCentre = sourceExtent.clone().multiplyScalar(0.5);
+    mesh.scale.copy(viewExtent).multiplyScalar(1 / sourceNormalisation);
+    mesh.position.copy(viewCentre.sub(sourceCentre)).multiplyScalar(1 / sourceNormalisation);
+    mesh.updateMatrixWorld(true);
+    const uniforms = material.uniforms;
+    uniforms.uInvModel.value.copy(mesh.matrixWorld).invert();
+    uniforms.uViewDimensions.value.set(...viewDimensions);
+    uniforms.uOpacityUnitDistance.value = pyVistaOpacityUnitDistance(viewIntervals);
+    uniforms.uSampleOrigin.value.set(...sampleOrigin);
+    uniforms.uSampleScale.value.set(...sampleScale);
+    cameraFocus.copy(mesh.position);
+    cameraDistance = Math.max(0.45, 2.25 * Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z));
+
+    const [outlineLower, outlineUpper] = activeView.sourceCellBounds;
+    canvasOutline.box.min.set(...outlineLower.map((value, axis) => sourceCellCoordinateToWorld(value, axis)));
+    canvasOutline.box.max.set(...outlineUpper.map((value, axis) => sourceCellCoordinateToWorld(value, axis)));
+    canvasOutline.updateMatrixWorld(true);
+    axes.position.copy(canvasOutline.box.min);
+    axes.scale.setScalar(Math.min(1, Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z) * 1.5));
+    axes.updateMatrixWorld(true);
+    sceneTransformDirty = true;
+  }
+  applyMeshRuntime(activeRuntime);
+  setCameraPreset('iso');
+
+  const videoSlots = [
+    {
+      video: primaryVideo,
+      texture: volumeTexture,
+      runtime: null,
+      segmentIndex: -1,
+      indirection: indirectionTexture === transferTexture ? null : indirectionTexture,
+      generation: 0,
+      ready: false,
+      decodedMediaTime: Number.NaN,
+    },
+    {
+      video: secondaryVideo,
+      texture: secondaryVolumeTexture,
+      runtime: null,
+      segmentIndex: -1,
+      indirection: null,
+      generation: 0,
+      ready: false,
+      decodedMediaTime: Number.NaN,
+    },
+  ];
+  let activeSlot = videoSlots[0];
+  let nextSlotPromise = null;
+
+  let userPaused = false;
+  let selectedPlaybackRate = 1.0;
+  let lastNonzeroPlaybackRate = 1.0;
+  let timelineScrubbing = false;
+  let resumeAfterScrub = false;
+  let timelineSeekGeneration = 0;
+  let switchingSegment = false;
+  let autoplayBlocked = false;
+  let metadataReady = false;
+  let mediaState = 'loading video…';
+  let fatalError = '';
+  let perfText = 'measuring render FPS…';
+  let videoFrameDirty = true;
+  let lastVideoTime = -1;
+  let previousVideoFrames = 0;
+  let previousDroppedFrames = 0;
+  let currentTimelineFrame = 0;
+  let viewLoopPending = false;
+  let frameSeekPending = false;
+  let scrubPreviewTimer = null;
+  let pendingScrubPreviewFrame = null;
+  const mediaPlaybackRateScale = 0.375;
+  const scrubPreviewIntervalMs = 70;
+
+  function formatTimelineTime(frameIndex) {
+    const seconds = Math.max(0, frameIndex) / videoFps;
+    if (seconds < 60) return `${seconds.toFixed(2)} s`;
+    const minutes = Math.floor(seconds / 60);
+    return `${minutes}:${(seconds - 60 * minutes).toFixed(2).padStart(5, '0')}`;
+  }
+
+  function setTimelineDisplay(frameIndex, updateSlider = true, synchroniseField = true) {
+    const frame = THREE.MathUtils.clamp(
+      Math.round(frameIndex), activeView.firstFrame, activeView.lastFrame,
+    );
+    if (synchroniseField) currentTimelineFrame = frame;
+    if (updateSlider) timelineInput.value = String(frame);
+    const parts = activeView.frameCount === totalFrames
+      ? [`frame ${frame + 1} / ${totalFrames}`]
+      : [`${activeView.label} ${frame - activeView.firstFrame + 1} / ${activeView.frameCount}`, `global ${frame + 1} / ${totalFrames}`];
+    const snapshot = streamlineData?.snapshots?.[frame];
+    const simulationTime = streamlineData?.times_myr?.[frame];
+    if (snapshot !== undefined) parts.push(`snap ${snapshot}`);
+    if (simulationTime !== undefined) parts.push(`${Number(simulationTime).toFixed(4)} Myr`);
+    else parts.push(formatTimelineTime(frame));
+    timelineValue.value = parts.join(' · ');
+    if (synchroniseField) streamlineController?.update(frame);
+  }
+
+  function updateTimelineFromVideo(mediaTime = vid.currentTime, decodedFrame = false) {
+    if (frameSeekPending || !activeRuntime || !Number.isFinite(mediaTime)) return;
+    const localFrame = THREE.MathUtils.clamp(
+      Math.floor(mediaTime * videoFps + 0.5),
+      0,
+      activeRuntime.frameCount - 1,
+    );
+    const globalFrame = activeRuntime.firstFrame + localFrame;
+    if (globalFrame < activeView.firstFrame || globalFrame > activeView.lastFrame) {
+      if (!viewLoopPending && metadataReady) {
+        viewLoopPending = true;
+        const shouldResume = selectedPlaybackRate > 0 && !userPaused;
+        void seekToGlobalFrame(activeView.firstFrame, shouldResume).finally(() => {
+          viewLoopPending = false;
+        });
+      }
+      return;
+    }
+    if (timelineScrubbing) {
+      if (decodedFrame) {
+        currentTimelineFrame = globalFrame;
+        streamlineController?.update(globalFrame);
+      }
+      return;
+    }
+    setTimelineDisplay(globalFrame);
+  }
+
+  function requestScrubPreview(frameIndex) {
+    pendingScrubPreviewFrame = THREE.MathUtils.clamp(
+      Math.round(frameIndex), activeView.firstFrame, activeView.lastFrame,
+    );
+    if (scrubPreviewTimer !== null) return;
+    scrubPreviewTimer = window.setTimeout(() => {
+      scrubPreviewTimer = null;
+      const previewFrame = pendingScrubPreviewFrame;
+      pendingScrubPreviewFrame = null;
+      if (!timelineScrubbing || previewFrame === null) return;
+      const target = segmentForGlobalFrame(previewFrame);
+      if (target.segmentIndex !== activeSegmentIndex || activeSlot.runtime !== target.runtime) return;
+      const targetTime = (target.frame - target.runtime.firstFrame) / videoFps;
+      if (Math.abs(vid.currentTime - targetTime) < 0.25 / videoFps) return;
+      vid.currentTime = targetTime;
+    }, scrubPreviewIntervalMs);
+  }
+
+  function segmentForGlobalFrame(frameIndex) {
+    const frame = THREE.MathUtils.clamp(
+      Math.round(frameIndex), activeView.firstFrame, activeView.lastFrame,
+    );
+    const segmentIndex = runtimes.findIndex(runtime =>
+      frame >= runtime.firstFrame && frame < runtime.firstFrame + runtime.frameCount
+    );
+    if (segmentIndex < 0) throw new Error(`frame ${frame} is not covered by a segment`);
+    return { frame, segmentIndex, runtime: runtimes[segmentIndex] };
+  }
+
+  function activeMediaRate() {
+    const displayedRate = selectedPlaybackRate > 0 ? selectedPlaybackRate : lastNonzeroPlaybackRate;
+    return displayedRate * mediaPlaybackRateScale;
+  }
+
+  function refreshSpeedControl() {
+    playbackRateInput.querySelector('option[data-keyboard-rate]')?.remove();
+    const value = String(selectedPlaybackRate);
+    if (![...playbackRateInput.options].some(option => option.value === value)) {
+      const transientOption = document.createElement('option');
+      transientOption.value = value;
+      transientOption.textContent = selectedPlaybackRate === 0
+        ? '0× · pause'
+        : `${selectedPlaybackRate.toFixed(2)}×`;
+      transientOption.hidden = true;
+      transientOption.dataset.keyboardRate = 'true';
+      playbackRateInput.appendChild(transientOption);
+    }
+    playbackRateInput.value = value;
+    playbackRateInput.disabled = !metadataReady;
+    speedDownButton.disabled = !metadataReady || selectedPlaybackRate <= 0;
+    speedUpButton.disabled = !metadataReady || selectedPlaybackRate >= 2.5;
+  }
+
+  function setPlaybackRate(rate, requestPlay = true) {
+    const quantised = THREE.MathUtils.clamp(Math.round(Number(rate) * 4) / 4, 0, 2.5);
+    selectedPlaybackRate = quantised;
+    if (quantised > 0) lastNonzeroPlaybackRate = quantised;
+    for (const slot of videoSlots) slot.video.playbackRate = activeMediaRate();
+    refreshSpeedControl();
+
+    if (quantised === 0) {
+      resumeAfterScrub = false;
+      userPaused = true;
+      vid.pause();
+      mediaState = '⏸ paused · 0×';
+      updateStatus();
+    } else if (timelineScrubbing) {
+      resumeAfterScrub = true;
+    } else if (requestPlay) {
+      userPaused = false;
+      requestPlayback();
+    }
+  }
+
+  function toggleCinematicView() {
+    if (cinematicViewActive) {
+      setCameraPreset('iso');
+      updateStatus();
+      return;
+    }
+
+    setCameraPreset('iso');
+    cinematicSpinPhase = 0;
+    cinematicLastTime = performance.now();
+    cinematicViewActive = true;
+    controls.enabled = false;
+    renderDirty = true;
+
+    if (selectedPlaybackRate === 0) setPlaybackRate(lastNonzeroPlaybackRate);
+    else if (vid.paused) requestPlayback();
+    updateStatus();
+  }
+
+  function updateCinematicView(now) {
+    if (!cinematicViewActive || selectedPlaybackRate === 0 || vid.paused || timelineScrubbing) {
+      cinematicLastTime = now;
+      return;
+    }
+
+    const deltaSeconds = Math.min(Math.max((now - cinematicLastTime) / 1000, 0), 0.1);
+    cinematicLastTime = now;
+    if (deltaSeconds <= 0) return;
+
+    cinematicSpinPhase = (cinematicSpinPhase + deltaSeconds * Math.PI / 6.5) % (2 * Math.PI);
+
+    cinematicSpinQuaternion.setFromAxisAngle(cinematicZAxis, cinematicSpinPhase);
+    simulationGroup.quaternion.copy(cinematicSpinQuaternion);
+    cinematicRotatedFocus.copy(cameraFocus).applyQuaternion(simulationGroup.quaternion);
+    simulationGroup.position.copy(cameraFocus).sub(cinematicRotatedFocus);
+    sceneTransformDirty = true;
+    renderDirty = true;
+  }
+
+  function seekVideoToFrame(slot, localFrame) {
+    const video = slot.video;
+    const targetTime = THREE.MathUtils.clamp(
+      localFrame / videoFps,
+      0,
+      Math.max(0, (slot.runtime.frameCount - 1) / videoFps),
+    );
+    const decodedTime = Number(slot.decodedMediaTime);
+    const decodedFrameReady = typeof video.requestVideoFrameCallback === 'function'
+      ? Number.isFinite(decodedTime) && Math.abs(decodedTime - targetTime) < 0.55 / videoFps
+      : Math.abs(video.currentTime - targetTime) < 1 / (videoFps * 8)
+        && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+    if (decodedFrameReady) {
+      slot.texture.needsUpdate = true;
+      videoFrameDirty = true;
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      let timeoutId = null;
+      let frameCallbackId = null;
+      let seekEventSeen = false;
+      let settled = false;
+      const frameTolerance = 0.55 / videoFps;
+      const cleanup = () => {
+        video.removeEventListener('seeked', seeked);
+        video.removeEventListener('error', failed);
+        if (timeoutId !== null) clearTimeout(timeoutId);
+        if (frameCallbackId !== null && typeof video.cancelVideoFrameCallback === 'function') {
+          video.cancelVideoFrameCallback(frameCallbackId);
+        }
+      };
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        slot.texture.needsUpdate = true;
+        videoFrameDirty = true;
+        resolve();
+      };
+      const requestDecodedFrame = () => {
+        if (settled || typeof video.requestVideoFrameCallback !== 'function') return;
+        frameCallbackId = video.requestVideoFrameCallback((_now, metadata) => {
+          frameCallbackId = null;
+          const decodedTime = Number(metadata?.mediaTime);
+          if (Number.isFinite(decodedTime) && Math.abs(decodedTime - targetTime) <= frameTolerance) {
+            finish();
+          } else {
+            requestDecodedFrame();
+          }
+        });
+      };
+      const seeked = () => {
+        seekEventSeen = true;
+        if (typeof video.requestVideoFrameCallback !== 'function') finish();
+        else if (frameCallbackId === null) requestDecodedFrame();
+      };
+      const failed = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error(`could not seek ${slot.runtime.cfg.video}: ${mediaErrorMessage(video)}`));
+      };
+      video.addEventListener('seeked', seeked);
+      video.addEventListener('error', failed);
+      requestDecodedFrame();
+      // A browser may suppress either callback when rounding lands on an
+      // already-decoded frame. In that case currentTime/HAVE_CURRENT_DATA is
+      // the best available synchronisation point.
+      timeoutId = setTimeout(() => {
+        if (seekEventSeen || (Math.abs(video.currentTime - targetTime) <= frameTolerance &&
+            video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)) finish();
+        else failed();
+      }, 3000);
+      video.currentTime = targetTime;
+    });
+  }
+
+  function scheduleFollowingSegment(previousSlot = null) {
+    if (!segmentedPlayback) {
+      nextSlotPromise = null;
+      return;
+    }
+    const followingIndex = (activeSegmentIndex + 1) % runtimes.length;
+    const inactiveSlot = videoSlots.find(slot => slot !== activeSlot);
+    if (!inactiveSlot) return;
+    if (inactiveSlot.segmentIndex === followingIndex) {
+      if (inactiveSlot.ready) nextSlotPromise = Promise.resolve(inactiveSlot);
+      return;
+    }
+    // A slot just made inactive is never concurrently loading and can be
+    // recycled immediately. Otherwise allow the old prefetch to settle before
+    // replacing its media element, avoiding dangling metadata promises.
+    if (previousSlot === inactiveSlot || !nextSlotPromise) {
+      nextSlotPromise = prepareSlot(inactiveSlot, followingIndex);
+    } else {
+      const stalePrefetch = nextSlotPromise;
+      nextSlotPromise = Promise.resolve(stalePrefetch)
+        .catch(() => null)
+        .then(() => prepareSlot(inactiveSlot, followingIndex));
+    }
+  }
+
+  async function seekToGlobalFrame(frameIndex, resumePlayback) {
+    const generation = ++timelineSeekGeneration;
+    const target = segmentForGlobalFrame(frameIndex);
+    frameSeekPending = true;
+    timelineInput.disabled = true;
+    vid.pause();
+    mediaState = '… seeking';
+    updateStatus();
+    const previousSlot = activeSlot;
+
+    try {
+      let targetSlot = videoSlots.find(slot =>
+        slot.segmentIndex === target.segmentIndex && slot.ready
+      );
+      if (!targetSlot) {
+        // The active slot is never used for background prefetching, so it is
+        // safe to recycle for an arbitrary backward/forward seek.
+        targetSlot = activeSlot;
+        await prepareSlot(targetSlot, target.segmentIndex, false);
+      }
+      if (generation !== timelineSeekGeneration) return;
+      if (targetSlot !== activeSlot || activeSegmentIndex !== target.segmentIndex) {
+        applyRuntime(target.runtime, targetSlot);
+      }
+      await seekVideoToFrame(targetSlot, target.frame - target.runtime.firstFrame);
+      if (generation !== timelineSeekGeneration) return;
+      frameSeekPending = false;
+      setTimelineDisplay(target.frame);
+      mediaState = '⏸ ready';
+      scheduleFollowingSegment(previousSlot === activeSlot ? null : previousSlot);
+      if (resumePlayback && selectedPlaybackRate > 0) requestPlayback();
+      else {
+        userPaused = true;
+        vid.pause();
+        mediaState = selectedPlaybackRate === 0 ? '⏸ paused · 0×' : '⏸ paused';
+        updateStatus();
+      }
+    } catch (error) {
+      if (generation !== timelineSeekGeneration) return;
+      fatalError = `seek failed: ${error?.message || String(error)}`;
+      updateStatus();
+    } finally {
+      if (generation === timelineSeekGeneration) {
+        frameSeekPending = false;
+        timelineInput.disabled = false;
+      }
+    }
+  }
+
+  async function selectEvolutionView(viewId) {
+    const nextView = viewDefinitions.find(view => view.id === viewId);
+    if (!nextView || nextView === activeView) return;
+    if (nextView.bundleUrl) {
+      saveViewerSettings();
+      window.location.assign(new URL(nextView.bundleUrl, window.location.href).href);
+      return;
+    }
+    const shouldResume = selectedPlaybackRate > 0 && !vid.paused && !userPaused;
+    activeView = nextView;
+    preferredViewId = activeView.id;
+    viewMode.value = activeView.id;
+    timelineInput.min = String(activeView.firstFrame);
+    timelineInput.max = String(activeView.lastFrame);
+    for (const slot of videoSlots) slot.video.loop = false;
+    applyMeshRuntime(activeRuntime);
+    setCameraPreset('iso');
+    if (activeView.densityPreset && opacityPreset.value !== 'custom') {
+      applyDensityPreset(activeView.densityPreset);
+    }
+    saveViewerSettings();
+    await seekToGlobalFrame(activeView.firstFrame, shouldResume);
+  }
+
+  viewMode.addEventListener('change', () => {
+    void selectEvolutionView(viewMode.value);
+  });
+
+  setTimelineDisplay(activeView.firstFrame);
+  refreshSpeedControl();
+
+  function applyRuntime(runtime, slot) {
+    activeRuntime = runtime;
+    activeSegmentIndex = slot.segmentIndex;
+    activeSlot = slot;
+    vid = slot.video;
+    vid.playbackRate = activeMediaRate();
+    const main = uniformLayout(runtime.mainAtlas);
+    const helper = uniformLayout(runtime.helperAtlas);
+    const uniforms = material.uniforms;
+    uniforms.uVolume.value = slot.texture;
+    uniforms.uIndirection.value = slot.indirection || transferTexture;
+    uniforms.uUseSparse.value = runtime.useSparseBricks ? 1 : 0;
+    uniforms.uIndirectionSize.value.set(...runtime.indirectionSize);
+    uniforms.uBrickSize.value.set(...runtime.brickSize);
+    uniforms.uBrickGridDimensions.value.set(...runtime.brickGridDimensions);
+    uniforms.uMainSliceCount.value = runtime.mainTileCount;
+    uniforms.uUsePreintegrated.value = runtime.usePreintegrated ? 1 : 0;
+    uniforms.uDimensions.value.set(...runtime.dimensions);
+    uniforms.uAtlasSize.value.set(...runtime.atlasSize);
+    uniforms.uMainOrigin.value.copy(main.origin);
+    uniforms.uMainTileSize.value.copy(main.tileSize);
+    uniforms.uMainTileStride.value.copy(main.tileStride);
+    uniforms.uMainGutter.value.copy(main.gutter);
+    uniforms.uMainGrid.value.copy(main.grid);
+    uniforms.uMainDepth.value = main.depth;
+    uniforms.uHelperOrigin.value.copy(helper.origin);
+    uniforms.uHelperTileSize.value.copy(helper.tileSize);
+    uniforms.uHelperTileStride.value.copy(helper.tileStride);
+    uniforms.uHelperGutter.value.copy(helper.gutter);
+    uniforms.uHelperGrid.value.copy(helper.grid);
+    uniforms.uHelperDepth.value = helper.depth;
+    uniforms.uHelperDimensions.value.set(...runtime.helperAtlas.dimensions);
+    uniforms.uHelperBlockSize.value.set(...runtime.helperBlockSize);
+    uniforms.uVisibleThreshold.value = runtime.visibleThreshold;
+    uniforms.uAlphaCutoff.value = runtime.alphaCutoff;
+    uniforms.uEmptyCodeMax.value = runtime.emptyCodeRange[1];
+    uniforms.uLightCodeMin.value = runtime.lightCodeRange[0];
+    uniforms.uLightRange.value.set(...runtime.lightRange);
+    uniforms.uMaxSkipVoxels.value = runtime.maxSkipVoxels;
+    uniforms.uSkipSafety.value = runtime.skipSafety;
+    applyMeshRuntime(runtime);
+    atlasMegapixels = runtime.atlasSize[0] * runtime.atlasSize[1] / 1e6;
+    hardwareDecodeRisk = Math.max(...runtime.atlasSize) > 8192 ||
+      runtime.atlasSize[0] * runtime.atlasSize[1] > commonHardwareDecodePixels;
+    activePerformanceState = runtimePerformanceStates[slot.segmentIndex];
+    activePerformanceState.previousRenderTime = performance.now();
+    activeRenderPixelBudget = activePerformanceState.renderPixelBudget;
+    activeLinearSupersampling = activePerformanceState.linearSupersampling;
+    actualQuality = activePerformanceState.actualQuality;
+    uniforms.uSamplesPerVoxel.value = actualQuality;
+    resizeRenderer();
+    if (typeof vid.getVideoPlaybackQuality === 'function') {
+      const playbackQuality = vid.getVideoPlaybackQuality();
+      previousVideoFrames = playbackQuality.totalVideoFrames;
+      previousDroppedFrames = playbackQuality.droppedVideoFrames;
+    } else {
+      previousVideoFrames = 0;
+      previousDroppedFrames = 0;
+    }
+    lastVideoTime = -1;
+    metadataReady = true;
+    timelineInput.disabled = false;
+    viewMode.disabled = false;
+    refreshSpeedControl();
+    videoFrameDirty = true;
+    renderDirty = true;
+    updateTimelineFromVideo();
+  }
+
+  function rebuildSlotVideo(slot) {
+    // A slot is recycled only after the other slot has become active. Replace
+    // the complete media element, not just its src/Texture: some hardware VP9
+    // paths retain decoded surfaces when one HTMLVideoElement changes coded
+    // dimensions, which can expose old atlas tiles as axis-aligned sheets.
+    const previous = slot.video;
+    if (typeof slot.detachMediaEvents === 'function') slot.detachMediaEvents();
+    previous.pause();
+
+    const replacement = previous.cloneNode(false);
+    replacement.removeAttribute('src');
+    replacement.autoplay = false;
+    replacement.loop = false;
+    replacement.muted = true;
+    replacement.playsInline = true;
+    replacement.playbackRate = activeMediaRate();
+    replacement.preload = 'none';
+    replacement.style.display = 'none';
+    if (embeddedBundle !== null) replacement.removeAttribute('crossorigin');
+    previous.replaceWith(replacement);
+
+    // Detaching src after event/callback cleanup releases the old decoder and
+    // its hardware surfaces. The new element gets a fresh decoder below.
+    previous.removeAttribute('src');
+    previous.load();
+    slot.texture.dispose();
+    slot.video = replacement;
+    slot.texture = makeVideoFrameTexture(replacement);
+    if (vid === previous) vid = replacement;
+    attachMediaEvents(slot);
+  }
+
+  async function prepareSlot(slot, segmentIndex, warmBeforeLoad = true) {
+    const runtime = runtimes[segmentIndex];
+    const generation = ++slot.generation;
+    if (slot.segmentIndex >= 0) rebuildSlotVideo(slot);
+    slot.ready = false;
+    slot.decodedMediaTime = Number.NaN;
+    slot.segmentIndex = segmentIndex;
+    slot.runtime = runtime;
+    slot.video.pause();
+    slot.video.playbackRate = activeMediaRate();
+    if (slot.indirection && slot.indirection !== transferTexture) slot.indirection.dispose();
+    slot.indirection = null;
+
+    if (warmBeforeLoad) await warmVideoAsset(runtime);
+    if (slot.generation !== generation) return slot;
+
+    const metadata = new Promise((resolve, reject) => {
+      const loaded = () => {
+        cleanup();
+        if (slot.video.videoWidth !== runtime.atlasSize[0] || slot.video.videoHeight !== runtime.atlasSize[1]) {
+          reject(new Error(
+            `segment ${segmentIndex} atlas mismatch: config ${runtime.atlasSize.join('×')}, video ${slot.video.videoWidth}×${slot.video.videoHeight}`
+          ));
+          return;
+        }
+        resolve();
+      };
+      const failed = () => {
+        cleanup();
+        reject(new Error(`could not load segment ${segmentIndex}: ${mediaErrorMessage(slot.video)}`));
+      };
+      const cleanup = () => {
+        slot.video.removeEventListener('loadeddata', loaded);
+        slot.video.removeEventListener('error', failed);
+      };
+      slot.video.addEventListener('loadeddata', loaded);
+      slot.video.addEventListener('error', failed);
+    });
+    const indirectionPromise = loadIndirection(runtime);
+    slot.video.preload = 'auto';
+    slot.video.loop = false;
+    slot.video.src = resourceURL(runtime.cfg.video || 'smoke_scalar.webm');
+    slot.video.load();
+    const [, loadedIndirection] = await Promise.all([metadata, indirectionPromise]);
+    if (slot.generation !== generation) return slot;
+    // loadeddata guarantees that the new coded frame is available. Request its
+    // first upload even before the new video starts playing.
+    slot.texture.needsUpdate = true;
+    slot.indirection = loadedIndirection;
+    slot.ready = true;
+    return slot;
+  }
+
+  function mediaErrorMessage(video = vid) {
+    const mediaError = video.error;
+    if (!mediaError) return 'unknown media error';
+    const descriptions = {
+      1: 'video loading was aborted',
+      2: 'network error while loading video',
+      3: 'browser could not decode this video',
+      4: 'video format or codec is not supported',
+    };
+    return descriptions[mediaError.code] || `media error ${mediaError.code}`;
+  }
+
+  function updateStatus() {
+    if (fatalError) {
+      status.textContent = `⚠ ${fatalError}`;
+      return;
+    }
+    status.textContent = metadataReady ? '' : mediaState;
+    performanceLabel.innerHTML = perfText;
+  }
+
+  function requestPlayback() {
+    if (selectedPlaybackRate === 0 || fatalError) return;
+    userPaused = false;
+    vid.playbackRate = activeMediaRate();
+    const promise = vid.play();
+    if (!promise) return;
+    promise.then(() => {
+      autoplayBlocked = false;
+      mediaState = '▶ playing';
+      updateStatus();
+    }).catch(error => {
+      // A play request can be superseded by pause/navigation. It is not a
+      // decoder failure and should not replace a useful status message.
+      if (error?.name === 'AbortError') return;
+      autoplayBlocked = true;
+      userPaused = true;
+      mediaState = '⏸ paused';
+      perfText = error?.name === 'NotAllowedError'
+        ? 'click volume or press space to start'
+        : `playback did not start: ${error?.message || 'unknown error'}`;
+      updateStatus();
+    });
+  }
+
+  notifyOpacityChange = () => {
+    material.uniforms.uDensityWindow.value.set(...densityWindow);
+    updateDensityScalarBar();
+    renderDirty = true;
+  };
+
+  playbackRateInput.addEventListener('change', () => {
+    setPlaybackRate(Number(playbackRateInput.value));
+  });
+  speedDownButton.addEventListener('click', () => {
+    setPlaybackRate(selectedPlaybackRate - 0.25);
+  });
+  speedUpButton.addEventListener('click', () => {
+    setPlaybackRate(selectedPlaybackRate + 0.25);
+  });
+
+  function beginTimelineScrub() {
+    if (timelineScrubbing) return;
+    timelineScrubbing = true;
+    resumeAfterScrub = selectedPlaybackRate > 0 && !vid.paused && !userPaused;
+    vid.pause();
+    mediaState = '⏸ scrubbing';
+    updateStatus();
+  }
+
+  function commitTimelineScrub() {
+    if (!timelineScrubbing) return;
+    if (scrubPreviewTimer !== null) {
+      clearTimeout(scrubPreviewTimer);
+      scrubPreviewTimer = null;
+    }
+    pendingScrubPreviewFrame = null;
+    const targetFrame = Number(timelineInput.value);
+    const shouldResume = resumeAfterScrub;
+    timelineScrubbing = false;
+    void seekToGlobalFrame(targetFrame, shouldResume);
+  }
+
+  timelineInput.addEventListener('pointerdown', beginTimelineScrub);
+  timelineInput.addEventListener('input', () => {
+    beginTimelineScrub();
+    // Preview the target label only. Streamlines remain attached to the
+    // currently decoded density frame until the seek finishes.
+    setTimelineDisplay(Number(timelineInput.value), false, false);
+    requestScrubPreview(Number(timelineInput.value));
+  });
+  timelineInput.addEventListener('change', commitTimelineScrub);
+  window.addEventListener('pointerup', commitTimelineScrub);
+
+  async function advanceSegment() {
+    if (!segmentedPlayback || switchingSegment || fatalError) return;
+    switchingSegment = true;
+    mediaState = '… switching segment';
+    updateStatus();
+    const previousSlot = activeSlot;
+    try {
+      const readySlot = await nextSlotPromise;
+      frameSeekPending = true;
+      applyRuntime(readySlot.runtime, readySlot);
+      await seekVideoToFrame(readySlot, 0);
+      frameSeekPending = false;
+      setTimelineDisplay(readySlot.runtime.firstFrame);
+      mediaState = '⏸ ready';
+      updateStatus();
+
+      scheduleFollowingSegment(previousSlot);
+      if (!userPaused && selectedPlaybackRate > 0) requestPlayback();
+    } catch (error) {
+      fatalError = `segment switch failed: ${error?.message || String(error)}`;
+      mesh.visible = false;
+      canvasOutline.visible = false;
+      coreOutline.visible = false;
+      updateStatus();
+    } finally {
+      frameSeekPending = false;
+      switchingSegment = false;
+    }
+  }
+
+  function attachMediaEvents(slot) {
+    const video = slot.video;
+    const listeners = [];
+    const on = (type, handler) => {
+      video.addEventListener(type, handler);
+      listeners.push([type, handler]);
+    };
+    on('playing', () => {
+      if (video !== vid) return;
+      mediaState = '▶ playing';
+      updateTimelineFromVideo();
+      updateStatus();
+    });
+    on('waiting', () => {
+      if (video !== vid) return;
+      mediaState = '… buffering video';
+      updateStatus();
+    });
+    on('stalled', () => {
+      if (video !== vid) return;
+      mediaState = '… video download stalled';
+      updateStatus();
+    });
+    on('play', () => {
+      if (video === vid) updateStatus();
+    });
+    on('pause', () => {
+      if (video !== vid) return;
+      if (userPaused) mediaState = selectedPlaybackRate === 0 ? '⏸ paused · 0×' : '⏸ paused';
+      updateTimelineFromVideo();
+      updateStatus();
+    });
+    on('timeupdate', () => {
+      if (video === vid) updateTimelineFromVideo();
+    });
+    on('ended', () => {
+      if (video !== vid) return;
+      const restrictedView = activeView.firstFrame > 0 || activeView.lastFrame < totalFrames - 1;
+      if (!segmentedPlayback || restrictedView) {
+        const shouldResume = selectedPlaybackRate > 0 && !userPaused;
+        void seekToGlobalFrame(activeView.firstFrame, shouldResume);
+      } else {
+        void advanceSegment();
+      }
+    });
+    on('error', () => {
+      if (video !== vid) return;
+      fatalError = `${mediaErrorMessage(video)}: ${activeRuntime.cfg.video}`;
+      mesh.visible = false;
+      canvasOutline.visible = false;
+      coreOutline.visible = false;
+      updateStatus();
+    });
+    let detached = false;
+    let frameCallbackId = null;
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      const markVideoFrame = (_now, metadata) => {
+        if (detached) return;
+        const decodedTime = Number(metadata?.mediaTime);
+        if (Number.isFinite(decodedTime)) slot.decodedMediaTime = decodedTime;
+        slot.texture.needsUpdate = true;
+        if (video === vid) {
+          videoFrameDirty = true;
+          updateTimelineFromVideo(metadata?.mediaTime ?? video.currentTime, true);
+        }
+        frameCallbackId = video.requestVideoFrameCallback(markVideoFrame);
+      };
+      frameCallbackId = video.requestVideoFrameCallback(markVideoFrame);
+    }
+    slot.detachMediaEvents = () => {
+      detached = true;
+      for (const [type, handler] of listeners) video.removeEventListener(type, handler);
+      if (frameCallbackId !== null && typeof video.cancelVideoFrameCallback === 'function') {
+        video.cancelVideoFrameCallback(frameCallbackId);
+      }
+      slot.detachMediaEvents = null;
+    };
+  }
+  videoSlots.forEach(slot => attachMediaEvents(slot));
+
+  // Load the first segment only after the scene and handlers exist, then keep
+  // the second decoder slot warm with the next segment.
+  await prepareSlot(videoSlots[0], 0);
+  applyRuntime(runtimes[0], videoSlots[0]);
+  mediaState = '⏸ ready';
+  if (segmentedPlayback) nextSlotPromise = prepareSlot(videoSlots[1], 1);
+  if (activeView.firstFrame > 0) {
+    await seekToGlobalFrame(activeView.firstFrame, false);
+  }
+  updateStatus();
+  requestPlayback();
+
+  window.addEventListener('keydown', event => {
+    if (event.repeat) return;
+    const target = event.target;
+    if (target instanceof HTMLElement &&
+        (target.matches('input, select, button, textarea') || target.isContentEditable)) return;
+    if (event.code === 'Space') {
+      event.preventDefault();
+      if (selectedPlaybackRate === 0 || vid.paused) {
+        setPlaybackRate(lastNonzeroPlaybackRate);
+      } else {
+        setPlaybackRate(0);
+      }
+    } else if (!event.ctrlKey && !event.metaKey && !event.altKey &&
+               (event.key === '+' || event.key === '=' || event.code === 'NumpadAdd')) {
+      event.preventDefault();
+      setPlaybackRate(selectedPlaybackRate + 0.25);
+    } else if (!event.ctrlKey && !event.metaKey && !event.altKey &&
+               (event.key === '-' || event.code === 'NumpadSubtract')) {
+      event.preventDefault();
+      setPlaybackRate(selectedPlaybackRate - 0.25);
+    } else if ((event.code === 'Digit0' || event.code === 'Numpad0') && !event.repeat) {
+      toggleCinematicView();
+    } else if (event.code === 'Digit1') {
+      setCameraPreset('x');
+    } else if (event.code === 'Digit2') {
+      setCameraPreset('y');
+    } else if (event.code === 'Digit3') {
+      setCameraPreset('z');
+    } else if (event.code === 'KeyR') {
+      setCameraPreset('iso');
+    } else if (event.code === 'KeyV') {
+      setPresentationMode(activePresentationMode === 'VR' ? 'MONO' : 'VR');
+    } else if (event.code === 'KeyF' && !streamlineToggle.disabled) {
+      streamlineToggle.checked = !streamlineToggle.checked;
+      streamlineController?.setVisible(streamlineToggle.checked);
+      streamlineController?.update(currentTimelineFrame);
+      saveViewerSettings();
+    } else if (event.code === 'KeyS' && !seedToggle.disabled) {
+      seedToggle.checked = !seedToggle.checked;
+      streamlineController?.setSeedVisible();
+    } else if (event.code === 'KeyB') {
+      canvasBoundsToggle.checked = !canvasBoundsToggle.checked;
+      canvasOutline.visible = canvasBoundsToggle.checked;
+      renderDirty = true;
+      saveViewerSettings();
+    } else if (event.code === 'KeyK' && !coreBoundsToggle.disabled) {
+      coreBoundsToggle.checked = !coreBoundsToggle.checked;
+      coreOutline.visible = coreBoundsToggle.checked;
+      renderDirty = true;
+      saveViewerSettings();
+    } else if (event.code === 'KeyO') {
+      opacityEditor.open = !opacityEditor.open;
+      if (opacityEditor.open) requestAnimationFrame(drawOpacityEditor);
+    } else if (event.code === 'KeyH') {
+      document.body.classList.toggle('controls-hidden');
+    }
+  });
+  renderer.domElement.addEventListener('pointerdown', () => {
+    if (cinematicViewActive && (selectedPlaybackRate === 0 || userPaused)) {
+      cinematicViewActive = false;
+      cinematicLastTime = null;
+      controls.enabled = true;
+      resetSimulationTransform();
+      renderDirty = true;
+      updateStatus();
+    }
+    if (autoplayBlocked && vid.paused && !fatalError) requestPlayback();
+  }, { capture: true });
+  window.addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    resizeRenderer();
+    drawOpacityEditor();
+  });
+
+  const drawingBuffer = new THREE.Vector2();
+  // Video FPS defines the simulation timeline only. It is not a browser
+  // rendering target; adaptive ray quality uses its own latency budget.
+  const adaptiveTargetMs = targetFrameMs;
+
+  function updatePerformance(now) {
+    const performanceState = activePerformanceState;
+    const frameTimes = performanceState.frameTimes;
+    const elapsed = now - performanceState.previousRenderTime;
+    performanceState.previousRenderTime = now;
+    if (!document.hidden && elapsed > 0 && elapsed < 250) {
+      frameTimes.push(elapsed);
+      if (frameTimes.length > 180) frameTimes.shift();
+    }
+    if (now - performanceState.lastReport < 1000 || frameTimes.length < 12) return;
+    performanceState.lastReport = now;
+    const sorted = [...frameTimes].sort((a, b) => a - b);
+    const mean = frameTimes.reduce((sum, value) => sum + value, 0) / frameTimes.length;
+    const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
+    const renderFps = 1000 / mean;
+
+    let droppedText = 'video drops n/a';
+    let recentDropRatio = 0;
+    if (typeof vid.getVideoPlaybackQuality === 'function') {
+      const quality = vid.getVideoPlaybackQuality();
+      const totalDelta = quality.totalVideoFrames - previousVideoFrames;
+      const droppedDelta = quality.droppedVideoFrames - previousDroppedFrames;
+      if (totalDelta > 0) recentDropRatio = Math.max(0, droppedDelta / totalDelta);
+      previousVideoFrames = quality.totalVideoFrames;
+      previousDroppedFrames = quality.droppedVideoFrames;
+      const ratio = quality.totalVideoFrames > 0 ? 100 * quality.droppedVideoFrames / quality.totalVideoFrames : 0;
+      droppedText = `video drops ${ratio.toFixed(2)}%`;
+    }
+
+    const qualityFloor = performanceState.qualityFloor;
+    const qualityCeiling = performanceState.qualityCeiling;
+    // Decoder drops alone never trigger a ray-quality reduction: lowering
+    // samples cannot make VP9 decode or a large video-texture upload cheaper.
+    // A slow p95 still does because render work may also be over budget.
+    const overloaded = p95 > adaptiveTargetMs;
+    if (overloaded) {
+      performanceState.recoveryWindows = 0;
+      const adjustment = p95 > adaptiveTargetMs * 1.8 ? 0.12 : 0.05;
+      if (actualQuality > qualityFloor + 1e-6) {
+        actualQuality = Math.max(qualityFloor, actualQuality - adjustment);
+        renderDirty = true;
+      }
+    } else if (p95 < adaptiveTargetMs * 0.72 && recentDropRatio < 0.01) {
+      performanceState.recoveryWindows += 1;
+      if (performanceState.recoveryWindows >= 3) {
+        performanceState.recoveryWindows = 0;
+        if (actualQuality < qualityCeiling - 1e-6) {
+          actualQuality = Math.min(qualityCeiling, actualQuality + 0.05);
+          renderDirty = true;
+        }
+      }
+    } else {
+      performanceState.recoveryWindows = 0;
+    }
+    performanceState.actualQuality = actualQuality;
+    material.uniforms.uSamplesPerVoxel.value = actualQuality;
+
+    renderer.getDrawingBufferSize(drawingBuffer);
+    const decodeWarning = hardwareDecodeRisk ? ' · outside common 8K decode envelope' : '';
+    perfText = `display ${renderFps.toFixed(0)} FPS · p95 ${p95.toFixed(1)} ms<br>` +
+               `${activePresentationMode === 'VR' ? 'VR · two eyes, shared atlas' : 'single view'}<br>` +
+               `${Math.round(drawingBuffer.x)}×${Math.round(drawingBuffer.y)} · ${droppedText}<br>` +
+               `atlas ${atlasMegapixels.toFixed(1)} MP/frame${decodeWarning}<br>` +
+               `ray ${actualQuality.toFixed(2)} samples/voxel · fixed canvas ${renderer.getPixelRatio().toFixed(2)}× CSS (ROI cap ${performanceState.linearSupersampling.toFixed(2)}×)<br>` +
+               `${gpuName}`;
+    performanceLabel.innerHTML = perfText;
+  }
+
+  updateStatus();
+  const hasVideoFrameCallback = typeof primaryVideo.requestVideoFrameCallback === 'function';
+  (function renderLoop(now) {
+    requestAnimationFrame(renderLoop);
+    if (cinematicViewActive) updateCinematicView(now);
+    else controls.update();
+    updateLosVector();
+    if (sceneTransformDirty) {
+      simulationGroup.updateMatrixWorld(true);
+      material.uniforms.uInvModel.value.copy(mesh.matrixWorld).invert();
+      sceneTransformDirty = false;
+      renderDirty = true;
+    }
+    if (!hasVideoFrameCallback && vid.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && vid.currentTime !== lastVideoTime) {
+      lastVideoTime = vid.currentTime;
+      activeSlot.texture.needsUpdate = true;
+      videoFrameDirty = true;
+    }
+    if (!renderDirty && !videoFrameDirty) return;
+    renderDirty = false;
+    videoFrameDirty = false;
+    renderPresentation();
+    updatePerformance(now);
+  })(performance.now());
+}
+
+main().catch(error => {
+  console.error(error);
+  const fileHint = window.location.protocol === 'file:' && embeddedBundle === null
+    ? ' · pack with pack_standalone.py or use static web hosting'
+    : '';
+  status.textContent = `⚠ ${error.message}${fileHint}`;
+});
+</script>
+</body>
+</html>

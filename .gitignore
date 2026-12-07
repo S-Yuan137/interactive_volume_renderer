@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+*.npz
+*.npy
+*.pickle
+*.pkl
+*.pickle.gz
+*.pkl.gz
+!examples/corefinder/*.pickle.gz
+*.webm
+bundle/
+demo-input/
+standalone.html

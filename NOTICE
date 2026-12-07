@@ -1,0 +1,5 @@
+Interactive Volume Renderer
+
+The bundled Three.js r165 module and OrbitControls.js are distributed under
+the MIT license. The original copyright and license text are included in
+src/interactive_volume_renderer/web/vendor/LICENSE and in generated bundles.

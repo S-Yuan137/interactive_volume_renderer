@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "interactive-volume-renderer"
+version = "0.1.0"
+description = "Bake time series of MHD subcubes into interactive browser volumes"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+dependencies = ["numpy>=1.24", "scipy>=1.10", "Pillow>=9", "pyvista>=0.44"]
+
+[project.optional-dependencies]
+corefinder = ["corefinder3d>=0.5.3"]
+
+[project.scripts]
+ivr = "interactive_volume_renderer.cli:main"
+
+[tool.setuptools.package-data]
+interactive_volume_renderer = ["web/*", "web/vendor/*"]
