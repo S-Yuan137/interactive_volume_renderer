@@ -1147,7 +1147,7 @@ def _relative_asset_path(asset: Path, config: Path) -> str:
 def bake_volume_frames(
     frames: FrameList,
     *,
-    output: str | os.PathLike[str] = "smoke_scalar.webm",
+    output: str | os.PathLike[str] | None = "smoke_scalar.webm",
     config_output: str | os.PathLike[str] = "volume_config.json",
     transfer_output: str | os.PathLike[str] = "transfer.png",
     preintegrated_output: str | os.PathLike[str] = "transfer_preintegrated.png",
@@ -1183,8 +1183,9 @@ def bake_volume_frames(
     lossless: bool = True,
     encoder_speed: int = 0,
     keyframe_interval: int = 5,
+    frame_images_directory: str | os.PathLike[str] | None = None,
 ) -> dict[str, Any]:
-    """Bake equally shaped scalar ``(X,Y,Z)`` frames into one VP9 atlas video.
+    """Bake scalar ``(X,Y,Z)`` frames into VP9 or individual atlas PNG files.
 
     ``cmap``, ``opacity``, and ``clim`` mirror the commonly used PyVista
     ``add_volume`` arguments.  ``clim`` is always expressed in physical scalar
@@ -1332,16 +1333,23 @@ def bake_volume_frames(
         vmin, vmax = float(clim[0]), float(clim[1])
     if not math.isfinite(vmin) or not math.isfinite(vmax) or vmax <= vmin:
         raise ValueError(f"clim must contain finite increasing values, got {(vmin, vmax)}")
-    ffmpeg = shutil.which("ffmpeg")
-    if ffmpeg is None:
+    ffmpeg = shutil.which("ffmpeg") if frame_images_directory is None else None
+    if frame_images_directory is None and ffmpeg is None:
         raise RuntimeError("ffmpeg was not found on PATH")
 
-    output_path = Path(output)
+    output_path = (
+        None
+        if frame_images_directory is not None or output is None
+        else Path(output)
+    )
+    if output_path is None and frame_images_directory is None:
+        raise ValueError("output is required unless frame_images_directory is set")
     config_path = Path(config_output)
     transfer_path = Path(transfer_output)
     preintegrated_path = Path(preintegrated_output)
     indirection_path = Path(indirection_output)
-    if output_path.suffix.lower() != ".webm":
+    frame_images_path = None if frame_images_directory is None else Path(frame_images_directory)
+    if output_path is not None and output_path.suffix.lower() != ".webm":
         raise ValueError(f"output must use a .webm suffix, got {output_path}")
     if transfer_path.suffix.lower() != ".png":
         raise ValueError(f"transfer_output must use a .png suffix, got {transfer_path}")
@@ -1350,18 +1358,25 @@ def bake_volume_frames(
             "preintegrated_output must use a .png suffix, "
             f"got {preintegrated_path}"
         )
+    if frame_images_path is not None and (
+        frame_images_path.exists() or frame_images_path.is_symlink()
+    ):
+        raise FileExistsError(f"choose a new frame image directory: {frame_images_path}")
     if sparse_bricks and indirection_path.suffix.lower() != ".png":
         raise ValueError(
             f"indirection_output must use a .png suffix, got {indirection_path}"
         )
     final_assets = {
-        "output": output_path.resolve(),
         "config_output": config_path.resolve(),
         "transfer_output": transfer_path.resolve(),
         "preintegrated_output": preintegrated_path.resolve(),
     }
+    if output_path is not None:
+        final_assets["output"] = output_path.resolve()
     if sparse_bricks:
         final_assets["indirection_output"] = indirection_path.resolve()
+    if frame_images_path is not None:
+        final_assets["frame_images_directory"] = frame_images_path.resolve()
     if len(set(final_assets.values())) != len(final_assets):
         collisions = [
             name
@@ -1372,14 +1387,24 @@ def bake_volume_frames(
             "all bundle output paths must be different files; "
             f"collisions: {', '.join(collisions)}"
         )
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.parent.mkdir(parents=True, exist_ok=True)
     transfer_path.parent.mkdir(parents=True, exist_ok=True)
     preintegrated_path.parent.mkdir(parents=True, exist_ok=True)
     if sparse_bricks:
         indirection_path.parent.mkdir(parents=True, exist_ok=True)
 
-    temporary_video = output_path.with_name(f".{output_path.stem}.tmp{output_path.suffix}")
+    temporary_frame_images: Path | None = None
+    if frame_images_path is not None:
+        temporary_frame_images = frame_images_path.with_name(
+            f".{frame_images_path.name}.tmp-{uuid.uuid4().hex}"
+        )
+
+    temporary_video = (
+        output_path.with_name(f".{output_path.stem}.tmp{output_path.suffix}")
+        if output_path is not None else None
+    )
     temporary_transfer = transfer_path.with_name(
         f".{transfer_path.stem}.tmp{transfer_path.suffix}"
     )
@@ -1391,7 +1416,7 @@ def bake_volume_frames(
         f".{indirection_path.stem}.tmp{indirection_path.suffix}"
     )
     temporary_paths = (
-        temporary_video,
+        *((temporary_video,) if temporary_video is not None else ()),
         temporary_transfer,
         temporary_preintegrated,
         temporary_config,
@@ -1601,7 +1626,7 @@ def bake_volume_frames(
     )
     bundle_id = uuid.uuid4().hex
     command = [
-        ffmpeg,
+        ffmpeg or "ffmpeg",
         "-hide_banner",
         "-loglevel",
         "error",
@@ -1644,10 +1669,12 @@ def bake_volume_frames(
         command.extend(["-lossless", "1"])
     else:
         command.extend(["-crf", str(crf), "-b:v", "0"])
-    command.extend(["-f", "webm", str(temporary_video)])
+    command.extend(["-f", "webm", str(temporary_video or "unused.webm")])
 
     light_range = (0.45, 1.20)
-    encoded_frame_count = max(2, len(frames))
+    encoded_frame_count = (
+        len(frames) if frame_images_path is not None else max(2, len(frames))
+    )
     helper_stats: list[dict[str, float]] = []
 
     def bake_one(source_index: int) -> tuple[np.ndarray, dict[str, float]]:
@@ -1699,86 +1726,112 @@ def bake_volume_frames(
         return atlas, stats
 
     try:
-        with tempfile.TemporaryFile(mode="w+b") as error_log:
-            process = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=error_log)
-            assert process.stdin is not None
-
-            def encode_results(
-                results: Iterable[tuple[np.ndarray, dict[str, float]]],
-            ) -> None:
-                last_atlas: np.ndarray | None = None
-                for source_index, (atlas, stats) in enumerate(results):
+        if frame_images_path is not None:
+            assert temporary_frame_images is not None
+            frame_images_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary_frame_images.mkdir()
+            try:
+                for source_index in range(len(frames)):
+                    atlas, stats = bake_one(source_index)
                     helper_stats.append(stats)
-                    process.stdin.write(atlas.tobytes())
-                    last_atlas = atlas
+                    frame_path = temporary_frame_images / f"frame-{source_index:04d}.png"
+                    Image.fromarray(atlas, mode="L").save(frame_path, format="PNG")
                     print(
-                        f"\rprebaking + encoding {source_index + 1}/{len(frames)}",
+                        f"\rprebaking atlas PNG {source_index + 1}/{len(frames)}",
                         end="",
                         flush=True,
                     )
-                if len(frames) == 1:
-                    assert last_atlas is not None
-                    process.stdin.write(last_atlas.tobytes())
-
-            try:
-                source_indices = range(len(frames))
-                if backend_name == "cpu" and worker_count > 1:
-                    with ThreadPoolExecutor(
-                        max_workers=worker_count, thread_name_prefix="volume-bake"
-                    ) as executor:
-                        pending = {
-                            index: executor.submit(bake_one, index)
-                            for index in range(min(worker_count, len(frames)))
-                        }
-
-                        def bounded_results() -> Iterator[
-                            tuple[np.ndarray, dict[str, float]]
-                        ]:
-                            next_submit = len(pending)
-                            for source_index in source_indices:
-                                future = pending.pop(source_index)
-                                yield future.result()
-                                if next_submit < len(frames):
-                                    pending[next_submit] = executor.submit(
-                                        bake_one, next_submit
-                                    )
-                                    next_submit += 1
-
-                        encode_results(bounded_results())
-                else:
-                    encode_results(map(bake_one, source_indices))
-                process.stdin.close()
-                return_code = process.wait()
-            except (BrokenPipeError, OSError):
-                try:
-                    process.stdin.close()
-                except OSError:
-                    pass
-                process.wait()
-                return_code = process.returncode
+                print()
             except BaseException:
-                try:
-                    process.stdin.close()
-                except OSError:
-                    pass
-                if process.poll() is None:
-                    process.terminate()
-                process.wait()
+                shutil.rmtree(temporary_frame_images, ignore_errors=True)
                 raise
+        else:
+            with tempfile.TemporaryFile(mode="w+b") as error_log:
+                process = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=error_log)
+                assert process.stdin is not None
 
-            error_log.seek(0)
-            stderr = error_log.read().decode("utf-8", errors="replace")
-        print()
-        if return_code != 0:
-            raise RuntimeError(f"ffmpeg failed with exit code {return_code}:\n{stderr}")
+                def encode_results(
+                    results: Iterable[tuple[np.ndarray, dict[str, float]]],
+                ) -> None:
+                    last_atlas: np.ndarray | None = None
+                    for source_index, (atlas, stats) in enumerate(results):
+                        helper_stats.append(stats)
+                        process.stdin.write(atlas.tobytes())
+                        last_atlas = atlas
+                        print(
+                            f"\rprebaking + encoding {source_index + 1}/{len(frames)}",
+                            end="",
+                            flush=True,
+                        )
+                    if len(frames) == 1:
+                        assert last_atlas is not None
+                        process.stdin.write(last_atlas.tobytes())
 
-        temporary_video.replace(output_path)
+                try:
+                    source_indices = range(len(frames))
+                    if backend_name == "cpu" and worker_count > 1:
+                        with ThreadPoolExecutor(
+                            max_workers=worker_count, thread_name_prefix="volume-bake"
+                        ) as executor:
+                            pending = {
+                                index: executor.submit(bake_one, index)
+                                for index in range(min(worker_count, len(frames)))
+                            }
+
+                            def bounded_results() -> Iterator[
+                                tuple[np.ndarray, dict[str, float]]
+                            ]:
+                                next_submit = len(pending)
+                                for source_index in source_indices:
+                                    future = pending.pop(source_index)
+                                    yield future.result()
+                                    if next_submit < len(frames):
+                                        pending[next_submit] = executor.submit(
+                                            bake_one, next_submit
+                                        )
+                                        next_submit += 1
+
+                            encode_results(bounded_results())
+                    else:
+                        encode_results(map(bake_one, source_indices))
+                    process.stdin.close()
+                    return_code = process.wait()
+                except (BrokenPipeError, OSError):
+                    try:
+                        process.stdin.close()
+                    except OSError:
+                        pass
+                    process.wait()
+                    return_code = process.returncode
+                except BaseException:
+                    try:
+                        process.stdin.close()
+                    except OSError:
+                        pass
+                    if process.poll() is None:
+                        process.terminate()
+                    process.wait()
+                    raise
+
+                error_log.seek(0)
+                stderr = error_log.read().decode("utf-8", errors="replace")
+            print()
+            if return_code != 0:
+                raise RuntimeError(f"ffmpeg failed with exit code {return_code}:\n{stderr}")
+
+            assert temporary_video is not None and output_path is not None
+            temporary_video.replace(output_path)
         temporary_transfer.replace(transfer_path)
         temporary_preintegrated.replace(preintegrated_path)
         if sparse_bricks:
             temporary_indirection.replace(indirection_path)
+        if temporary_frame_images is not None:
+            temporary_frame_images.replace(frame_images_path)
     except BaseException:
-        temporary_video.unlink(missing_ok=True)
+        if temporary_video is not None:
+            temporary_video.unlink(missing_ok=True)
+        if temporary_frame_images is not None:
+            shutil.rmtree(temporary_frame_images, ignore_errors=True)
         temporary_transfer.unlink(missing_ok=True)
         temporary_preintegrated.unlink(missing_ok=True)
         if sparse_bricks:
@@ -1793,8 +1846,14 @@ def bake_volume_frames(
     metadata: dict[str, Any] = {
         "schema_version": 5 if sparse_bricks else 4,
         "bundle_id": bundle_id,
-        "video": _relative_asset_path(output_path, config_path),
-        "video_bytes": output_path.stat().st_size,
+        "video": (
+            None
+            if frame_images_path is not None
+            else _relative_asset_path(output_path, config_path)
+        ),
+        "video_bytes": (
+            None if frame_images_path is not None else output_path.stat().st_size
+        ),
         "transfer": _relative_asset_path(transfer_path, config_path),
         "preintegrated_transfer": _relative_asset_path(
             preintegrated_path, config_path
@@ -1917,6 +1976,12 @@ def bake_volume_frames(
         "tile_stride": list(main_stride),
         "gutter": list(main_gutter),
     }
+    if frame_images_path is not None:
+        metadata["frame_images"] = [
+            _relative_asset_path(frame_images_path / f"frame-{index:04d}.png", config_path)
+            for index in range(len(frames))
+        ]
+        metadata["frame_image_format"] = "png"
     if sparse_bricks:
         metadata["indirection"] = _relative_asset_path(
             indirection_path, config_path
@@ -1927,7 +1992,7 @@ def bake_volume_frames(
     temporary_config.replace(config_path)
 
     print(
-        f"✓ {output_path}  {len(frames)}f@{fps}fps  "
+        f"✓ {frame_images_path or output_path}  {len(frames)}f@{fps}fps  "
         f"volume={source_dimensions[0]}×{source_dimensions[1]}×{source_dimensions[2]}"
         f"→{x_size}×{y_size}×{z_size}  "
         f"atlas={atlas_width}×{atlas_height}"

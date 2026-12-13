@@ -139,13 +139,12 @@ def _copy_component_core(
     core: Any,
     component: FrameSource,
     region: tuple[slice, ...],
-    threshold: int,
     density: np.ndarray,
     mask: np.ndarray,
     fields: dict[str, np.ndarray],
 ) -> None:
-    component_density = np.asarray(core._data, dtype=np.float32)
-    component_mask = np.asarray(core.masks[threshold])
+    component_density = np.asarray(core.rho, dtype=np.float32)
+    component_mask = np.asarray(core.mask)
     if component_density.shape != component.shape or component_mask.shape != component.shape:
         raise ValueError(f"{component.path}: density and mask must match component shape")
     if not np.isfinite(component_mask).all():
@@ -160,8 +159,8 @@ def _copy_component_core(
     mask[region][component_mask] = 1.0
     for name, destination in fields.items():
         try:
-            values = np.asarray(core._extra_data[name], dtype=np.float32)
-        except (AttributeError, KeyError) as error:
+            values = np.asarray(_core_vector(core, name), dtype=np.float32)
+        except AttributeError as error:
             raise ValueError(f"{component.path}: missing vector component {name}") from error
         if values.shape != component.shape:
             raise ValueError(f"{component.path}: {name} must match component shape")
@@ -209,15 +208,29 @@ def load_frame_core(frame: FrameSource, threshold: float, *, source_loader) -> A
     }
     for component, region in zip(frame.components, regions):
         core = source_loader(component.path)
-        _copy_component_core(core, component, region, threshold, density, mask, fields)
+        _copy_component_core(core, component, region, density, mask, fields)
         del core
-    return SimpleNamespace(_data=density, masks={threshold: mask}, _extra_data=fields)
+    return SimpleNamespace(
+        rho=density,
+        mask=mask.astype(bool),
+        vx=fields["Vx"],
+        vy=fields["Vy"],
+        vz=fields["Vz"],
+        Bx=fields["Bx"],
+        By=fields["By"],
+        Bz=fields["Bz"],
+    )
+
+
+def _core_vector(core: Any, name: str) -> np.ndarray:
+    attribute = {"Vx": "vx", "Vy": "vy", "Vz": "vz"}.get(name, name)
+    return getattr(core, attribute)
 
 
 def _as_vector_field(core: Any, names: Sequence[str]) -> tuple[np.ndarray, ...]:
     try:
-        fields = tuple(np.asarray(core._extra_data[name]) for name in names)
-    except (AttributeError, KeyError) as error:
+        fields = tuple(np.asarray(_core_vector(core, name)) for name in names)
+    except AttributeError as error:
         raise ValueError(f"{core!r} does not contain vector components {tuple(names)!r}") from error
     if any(field.shape != fields[0].shape for field in fields[1:]):
         raise ValueError(f"vector components {tuple(names)!r} do not share one shape")
@@ -614,8 +627,8 @@ def _source_to_local(points: np.ndarray, frame: FrameSource, canvas_origin: np.n
 
 
 def _seed_candidates(core: Any, config: TrackingConfig) -> tuple[np.ndarray, np.ndarray]:
-    density = np.asarray(core._data)
-    mask = np.asarray(core.masks[config.threshold], dtype=bool)
+    density = np.asarray(core.rho)
+    mask = np.asarray(core.mask, dtype=bool)
     if density.shape != mask.shape:
         raise ValueError("density and threshold mask have different shapes")
 

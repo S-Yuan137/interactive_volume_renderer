@@ -28,6 +28,12 @@
       text-align: center; text-shadow: 0 1px 3px #000; pointer-events: none;
       white-space: nowrap;
     }
+    body.ppv #mhdHints, body:not(.ppv) #ppvHints { display: none; }
+    @media (max-width: 1150px) {
+      body.ppv #info { display: none; }
+      body.ppv #info:has(#status:not(:empty)) { display: block; top: 44%; }
+      body.ppv #ppvHints { display: none; }
+    }
     #diagnostics {
       position: fixed; z-index: 2; right: 14px; bottom: 88px; max-width: 280px;
       padding: 7px 10px; border: 1px solid #ffffff20; border-radius: 8px;
@@ -57,6 +63,7 @@
       border-radius: 6px; background: #080b12; cursor: crosshair; touch-action: none;
     }
     #opacityFooter { margin-top: 6px; color: #8997aa; font-size: 10px; }
+    #opacityReset { white-space: nowrap; }
     #opacityReset, #opacityPreset, #volumeColormap, #fieldColormap,
     #exportSettings, #importSettings {
       border: 1px solid #ffffff2c; border-radius: 5px; background: #1a2130;
@@ -74,6 +81,19 @@
     #fieldControl:not([open]) { min-width: 0; }
     #fieldControl label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     #fieldControl select { max-width: 112px; }
+    #fieldControl input[type="number"] { width: 86px; box-sizing: border-box; border: 1px solid #ffffff2c; border-radius: 5px; background: #1a2130; color: #e1e5ec; font: inherit; padding: 3px 5px; }
+    #fieldControl input[type="range"] { width: 112px; }
+    #vAxisSummary, #thermalSummary { color: #91a1b8; font-size: 10px; }
+    #ppvAxisLabels { position: fixed; z-index: 2; inset: 0; pointer-events: none; overflow: hidden; }
+    #ppvAxisLabels[hidden] { display: none; }
+    .ppvAxisLabel {
+      position: absolute; display: none; padding: 2px 4px; border-radius: 3px;
+      color: #e4eaf4; background: #080a10b8; font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: nowrap; text-shadow: 0 1px 3px #000; transform: translate(8px, 6px);
+    }
+    .ppvAxisLabel[data-side="left"] { transform: translate(calc(-100% - 8px), 6px); }
+    #magneticControls[hidden], #ppvBinControls[hidden] { display: none; }
+    #fieldControl[data-ppv="true"] #magneticControls { display: none; }
     .scalarBar {
       display: none; position: fixed; z-index: 2; left: 14px; width: 236px;
       padding: 9px 11px 7px; border: 1px solid #ffffff20; border-radius: 8px;
@@ -98,14 +118,24 @@
       backdrop-filter: blur(6px);
     }
     #playbackControl:not([open]) { width: auto; }
-    #timeline { display: block; width: 100%; margin: 0; cursor: pointer; }
+    #timelineTrack { position: relative; height: 18px; }
+    #timeline { position: absolute; inset: 0; display: block; width: 100%; height: 18px; margin: 0; cursor: pointer; }
+    #ppvTimelineNodes { position: absolute; inset: 0 9px; display: none; align-items: center; justify-content: space-between; pointer-events: none; }
+    #ppvTimelineNodes[hidden] { display: none; }
+    .ppvTimelineNode { flex: 0 0 0; height: 0; }
+    .ppvTimelineNode::before { content: ""; display: block; width: 6px; height: 6px; transform: translate(-50%, -50%); border: 1px solid #111723; border-radius: 50%; background: #8190a4; box-sizing: border-box; }
+    .ppvTimelineNode[data-active="true"]::before { width: 10px; height: 10px; border: 2px solid #dce8ff; background: #8fb5ff; }
+    #ppvObservationSummary { color: #aeb7c6; font-size: 10px; white-space: pre-line; overflow-wrap: anywhere; max-width: 280px; }
+    #ppvObservationSummary[hidden] { display: none; }
     #viewControl { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 5px; }
+    #viewControl[hidden], #speedControl[hidden] { display: none !important; }
     #viewMode { min-width: 180px; }
     #timelineRow {
       display: flex; justify-content: space-between; align-items: center;
       gap: 12px; min-width: 0; margin-top: 4px;
     }
     #timelineValue { color: #e1e5ec; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #languageToggle { height: 24px; border: 1px solid #ffffff2c; border-radius: 5px; background: #1a2130; color: #e1e5ec; font: inherit; cursor: pointer; }
     #speedControl { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
     #speedControl button, #playbackRate, #viewMode {
       height: 24px; border: 1px solid #ffffff2c; border-radius: 5px;
@@ -135,8 +165,11 @@
 </head>
 <body tabindex="-1">
 <div id="info">
+  <span id="mhdHints">
   drag · scroll · <b>space</b> pause · <b>−/+</b> speed · <b>1/2/3</b> axis views · <b>0</b> spin · <b>R</b> reset<br>
   <b>F</b> field · <b>S</b> seeds · <b>B/K</b> canvas/subcube bounds · <b>O</b> opacity · <b>H</b> hide controls · <b>V</b> stereo<br>
+  </span>
+  <span id="ppvHints">drag to rotate · scroll to zoom · space to play/pause · −/+ dwell<br>1/2/3 axis views · R reset · B box and ticks · H hide controls<br></span>
   <span id="status">loading volume_config.json…</span>
 </div>
 <details id="opacityEditor" aria-label="Opacity controls" open>
@@ -151,7 +184,7 @@
       <option value="custom">custom · saved</option>
     </select></div>
     <canvas id="opacityCurve" width="270" height="138" title="Drag points; double-click to add; right-click an interior point to remove."></canvas>
-    <div id="opacityFooter"><span id="opacitySummary">density → optical opacity</span><button id="opacityReset" type="button">reset</button></div>
+    <div id="opacityFooter"><span id="opacitySummary">scalar value → optical opacity</span><button id="opacityReset" type="button">reset</button></div>
     <label><span>density colormap</span><select id="volumeColormap"><option value="magma">magma</option><option value="viridis">viridis</option><option value="inferno">inferno</option><option value="plasma">plasma</option><option value="turbo" selected>turbo</option><option value="gray">gray</option></select></label>
     <div id="settingsIO"><button id="exportSettings" type="button">export config</button><button id="importSettings" type="button">import config</button></div>
     <input id="importSettingsFile" type="file" accept="application/json,.json" hidden>
@@ -160,19 +193,35 @@
 <details id="fieldControl" aria-label="Magnetic field controls" open>
   <summary>magnetic field and bounds</summary>
   <div class="panelBody">
-    <label><span>B-field streamlines · z-up</span><input id="streamlineToggle" type="checkbox" checked></label>
-    <label><span>seed points</span><input id="seedToggle" type="checkbox"></label>
-    <label><span>B colormap</span><select id="fieldColormap"><option value="viridis">viridis</option><option value="plasma">plasma</option><option value="turbo" selected>turbo</option><option value="coolwarm">coolwarm</option><option value="gray">gray</option></select></label>
-    <label><span>canvas3d evolution AABB</span><input id="canvasBoundsToggle" type="checkbox" checked></label>
-    <label><span>current subcube bounds</span><input id="coreBoundsToggle" type="checkbox" checked></label>
-    <div title="Unit vector from the world origin (0, 0, 0) toward the camera.">LOS vector <span id="losVector">—</span></div>
+    <div id="magneticControls">
+      <label><span>B-field streamlines · z-up</span><input id="streamlineToggle" type="checkbox" checked></label>
+      <label><span>seed points</span><input id="seedToggle" type="checkbox"></label>
+      <label><span>B colormap</span><select id="fieldColormap"><option value="viridis">viridis</option><option value="plasma">plasma</option><option value="turbo" selected>turbo</option><option value="coolwarm">coolwarm</option><option value="gray">gray</option></select></label>
+      <label><span>canvas3d evolution AABB</span><input id="canvasBoundsToggle" type="checkbox" checked></label>
+      <label><span>current subcube bounds</span><input id="coreBoundsToggle" type="checkbox" checked></label>
+      <div title="Unit vector from the world origin (0, 0, 0) toward the camera.">LOS vector <span id="losVector">—</span></div>
+    </div>
+    <div id="ppvBinControls" hidden>
+      <div id="ppvThermalControls">
+      <label><span>emitter</span><select id="massPreset"><option value="27.994915">12CO · 27.994915 amu</option><option value="1.00794">HI · 1.00794 amu</option><option value="custom">custom</option></select></label>
+      <label><span>molecular mass (amu)</span><input id="molecularMass" type="number" min="0.01" max="500" step="0.01" value="1.00784"></label>
+      </div>
+      <label><span>v-center reference (km/s)</span><input id="systemicVelocity" type="number" step="any" value="0"></label>
+      <div id="ppvObservationSummary" hidden></div>
+      <div id="ppvTemperatureControls">
+      <label><span>temperature</span><input id="temperature" type="range" min="0" max="20" step="1" value="0"><output id="temperatureValue" for="temperature">0 K</output></label>
+      <label><span>temperature (K)</span><input id="temperatureNumber" type="number" min="0" max="1e300" step="any" value="0"></label>
+      <div id="thermalSummary">Thermal σ — · disabled at 0 K</div>
+      </div>
+      <div id="vAxisSummary">Loading velocity bins…</div>
+    </div>
   </div>
 </details>
 <details id="diagnostics">
   <summary title="Decode and rendering measurements for troubleshooting.">diagnostics</summary>
   <div id="performance">measuring render FPS…</div>
 </details>
-<div id="scalarBar" class="scalarBar" aria-label="density colour scale">
+<div id="scalarBar" class="scalarBar" aria-label="scalar colour scale">
   <div id="scalarTitle" class="scalarTitle"></div>
   <canvas id="scalarGradient" class="scalarGradient" width="256" height="13"></canvas>
   <div id="scalarTicks" class="scalarTicks"><span></span><span></span><span></span><span></span><span></span></div>
@@ -186,12 +235,16 @@
   <summary>playback</summary>
   <div class="panelBody">
     <div id="presentationControl">
+      <button id="languageToggle" data-language-toggle type="button" aria-label="Switch to Chinese">中文</button>
       <button id="presentationMode" type="button" aria-pressed="false" title="Toggle side-by-side binocular viewing (keyboard: V).">VR mode: off</button>
       <label id="stereoDepthControl" hidden title="Eye separation as a percentage of the fitted viewing distance; zero removes binocular disparity."><span>depth</span><input id="stereoDepth" type="range" min="0" max="8" step="0.25" value="3" aria-label="Stereo depth"><output id="stereoDepthValue" for="stereoDepth">3%</output></label>
       <button id="fullscreenButton" type="button" title="In VR, fullscreen hides overlays. Press Escape to return to the controls.">fullscreen</button>
     </div>
     <label id="viewControl"><span>evolution view</span><select id="viewMode" aria-label="Evolution view"></select></label>
-    <input id="timeline" type="range" min="0" max="1" step="1" value="0" aria-label="Animation frame" disabled>
+    <div id="timelineTrack">
+      <input id="timeline" type="range" min="0" max="1" step="1" value="0" aria-label="Animation frame" disabled>
+      <div id="ppvTimelineNodes" aria-hidden="true" hidden></div>
+    </div>
     <div id="timelineRow">
       <output id="timelineValue" for="timeline">frame 1 / 1 · 0.00 s</output>
       <div id="speedControl" title="Displayed speed; 1× equals the former displayed 0.75× speed. Keyboard −/+ changes one 0.25× step.">
@@ -208,7 +261,13 @@
   </div>
 </details>
 <video id="vid" muted playsinline crossorigin="anonymous" style="display:none"></video>
+<div id="ppvAxisLabels" aria-hidden="true" hidden>
+  <span id="ppvAxisLowerLabel" class="ppvAxisLabel"></span>
+  <span id="ppvAxisUpperLabel" class="ppvAxisLabel"></span>
+  <span id="ppvAxisRangeLabel" class="ppvAxisLabel"></span>
+</div>
 
+<script src="language.js"></script>
 <script>
 (() => {
   const setBootstrapError = message => {
@@ -255,6 +314,24 @@ const fieldColormap = document.getElementById('fieldColormap');
 const canvasBoundsToggle = document.getElementById('canvasBoundsToggle');
 const coreBoundsToggle = document.getElementById('coreBoundsToggle');
 const losVectorLabel = document.getElementById('losVector');
+const fieldControl = document.getElementById('fieldControl');
+const ppvBinControls = document.getElementById('ppvBinControls');
+const ppvAxisLabels = document.getElementById('ppvAxisLabels');
+const ppvAxisLowerLabelElement = document.getElementById('ppvAxisLowerLabel');
+const ppvAxisUpperLabelElement = document.getElementById('ppvAxisUpperLabel');
+const ppvAxisRangeLabelElement = document.getElementById('ppvAxisRangeLabel');
+const ppvTimelineNodes = document.getElementById('ppvTimelineNodes');
+const ppvObservationSummary = document.getElementById('ppvObservationSummary');
+const ppvThermalControls = document.getElementById('ppvThermalControls');
+const ppvTemperatureControls = document.getElementById('ppvTemperatureControls');
+const massPreset = document.getElementById('massPreset');
+const molecularMassInput = document.getElementById('molecularMass');
+const systemicVelocityInput = document.getElementById('systemicVelocity');
+const temperatureInput = document.getElementById('temperature');
+const temperatureNumberInput = document.getElementById('temperatureNumber');
+const temperatureValue = document.getElementById('temperatureValue');
+const vAxisSummary = document.getElementById('vAxisSummary');
+const thermalSummary = document.getElementById('thermalSummary');
 const timelineInput = document.getElementById('timeline');
 const timelineValue = document.getElementById('timelineValue');
 const playbackRateInput = document.getElementById('playbackRate');
@@ -276,7 +353,8 @@ let stereoDepth = Number(stereoDepthInput.value) / 100;
 const OPACITY_SAMPLES = 256;
 const OPACITY_CONTROL_POINTS = 17;
 const OPACITY_EDITOR_MAX = 1;
-const VIEWER_SETTINGS_KEY = 'interactive-mhd-volume-settings-v4';
+const VIEWER_SETTINGS_KEY = embeddedBundle?.localFits
+  ? 'ivr-fits-viewer-settings-v1' : 'interactive-mhd-volume-settings-v4';
 const VIEWER_SETTINGS_EXPORT_FORMAT = 'interactive-mhd-viewer-settings';
 const VIEWER_SETTINGS_EXPORT_VERSION = 1;
 const ONION_SHELL_POINTS = [
@@ -348,6 +426,16 @@ function pyVistaOpacityUnitDistance(intervals) {
   return Math.hypot(...positiveIntervals) / meanInterval;
 }
 
+const BOLTZMANN_CONSTANT = 1.380649e-23;
+const ATOMIC_MASS_UNIT = 1.66053906660e-27;
+
+function thermalSigmaBins(temperatureK, molecularMassAmu, binWidthKms) {
+  if (!(temperatureK > 0) || !(molecularMassAmu > 0) || !(binWidthKms > 0)) return 0;
+  const thermalSpeedMs = Math.sqrt(temperatureK)
+    * Math.sqrt(BOLTZMANN_CONSTANT / (ATOMIC_MASS_UNIT * molecularMassAmu));
+  return thermalSpeedMs / (binWidthKms * 1000);
+}
+
 const opacityBytes = new Uint8Array(OPACITY_SAMPLES);
 const opacityTexture = new THREE.DataTexture(
   opacityBytes, OPACITY_SAMPLES, 1, THREE.RedFormat, THREE.UnsignedByteType,
@@ -362,6 +450,7 @@ let opacityPoints = [];
 let activeOpacityPoint = -1;
 let notifyOpacityChange = () => {};
 let suppressSettingsSave = false;
+let ppvSettingsScope = null;
 let densityMappingLabel = '';
 let densityAxisLabel = 'density';
 let densityWindow = [...DENSITY_PRESETS.onion_shells.window];
@@ -372,9 +461,21 @@ let cachedCustomDensityWindow = null;
 let preferredViewId = '';
 let densityScalarState = null;
 
+function ppvScope(cfg, metadata) {
+  const observation = metadata.observation || {};
+  return JSON.stringify([
+    metadata.source_kind || 'ppv', observation.source_format || null,
+    observation.line || null, observation.rest_frequency_hz || null, cfg.dimensions,
+    metadata.velocity_start_kms, metadata.display_grid_bin_width_kms,
+    ...(embeddedBundle?.localFits ? [cfg.clim, cfg.scalar_units, metadata.systemic_velocity_kms] : []),
+  ]);
+}
+
 function loadViewerSettings() {
   try {
     const value = JSON.parse(localStorage.getItem(VIEWER_SETTINGS_KEY) || '{}');
+    if (embeddedBundle?.localFits &&
+        value?.ppvSettingsScope !== ppvScope(embeddedBundle.config, embeddedBundle.config.ppv)) return {};
     return value && typeof value === 'object' ? value : {};
   } catch {
     return {};
@@ -387,6 +488,7 @@ function saveViewerSettings() {
     cachedCustomOpacityPoints = copyCurve(opacityPoints);
     cachedCustomDensityWindow = [...densityWindow];
   }
+  if (embeddedBundle?.exampleSettings) return;
   try {
     localStorage.setItem(VIEWER_SETTINGS_KEY, JSON.stringify(viewerSettingsSnapshot()));
   } catch {
@@ -417,13 +519,17 @@ function viewerSettingsSnapshot() {
     canvasBoundsVisible: canvasBoundsToggle.checked,
     coreBoundsVisible: coreBoundsToggle.checked,
     viewMode: viewMode.value || preferredViewId,
+    ppvTemperatureK: Number(temperatureNumberInput.value),
+    ppvMolecularMassAmu: Number(molecularMassInput.value),
+    ppvSystemicVelocityKms: Number(systemicVelocityInput.value),
+    ppvSettingsScope,
   };
 }
 
 function normaliseImportedCurve(value, name, optional = false) {
   if (value === null && optional) return null;
   if (!Array.isArray(value) || value.length < 2 || value.length > OPACITY_SAMPLES) {
-    throw new Error(`${name} must contain 2–${OPACITY_SAMPLES} [density, opacity] points`);
+    throw new Error(`${name} must contain 2–${OPACITY_SAMPLES} [scalar, opacity] points`);
   }
   const points = value.map((point, index) => {
     if (!Array.isArray(point) || point.length !== 2) throw new Error(`${name}[${index}] must contain two values`);
@@ -438,7 +544,7 @@ function normaliseImportedCurve(value, name, optional = false) {
     throw new Error(`${name} must cover the full density range from x=0 to x=1`);
   }
   if (points.some((point, index) => index > 0 && point[0] <= points[index - 1][0])) {
-    throw new Error(`${name} density coordinates must increase strictly`);
+    throw new Error(`${name} scalar coordinates must increase strictly`);
   }
   return points;
 }
@@ -480,6 +586,16 @@ function normaliseImportedSettings(payload) {
     : 'onion_shells';
   const volumeMap = settings.volumeColormap in COLORMAPS ? settings.volumeColormap : 'turbo';
   const fieldMap = settings.fieldColormap in COLORMAPS ? settings.fieldColormap : 'turbo';
+  const ppvTemperatureK = Number(settings.ppvTemperatureK ?? temperatureNumberInput.value);
+  const ppvMolecularMassAmu = Number(settings.ppvMolecularMassAmu ?? molecularMassInput.value);
+  if (!Number.isFinite(ppvTemperatureK) || ppvTemperatureK < 0 || ppvTemperatureK > 1e300) {
+    throw new Error('ppvTemperatureK must be between 0 and 1e300 K');
+  }
+  if (!Number.isFinite(ppvMolecularMassAmu) || ppvMolecularMassAmu < 0.01 || ppvMolecularMassAmu > 500) {
+    throw new Error('ppvMolecularMassAmu must be between 0.01 and 500 amu');
+  }
+  const ppvSystemicVelocityKms = Number(settings.ppvSystemicVelocityKms ?? systemicVelocityInput.value);
+  if (!Number.isFinite(ppvSystemicVelocityKms)) throw new Error('ppvSystemicVelocityKms must be finite');
   return {
     opacityPreset: opacityPresetName,
     lastNamedDensityPreset: lastPreset,
@@ -498,6 +614,9 @@ function normaliseImportedSettings(payload) {
     canvasBoundsVisible: settings.canvasBoundsVisible !== false,
     coreBoundsVisible: settings.coreBoundsVisible !== false,
     viewMode: typeof settings.viewMode === 'string' ? settings.viewMode : '',
+    ppvTemperatureK,
+    ppvMolecularMassAmu,
+    ppvSystemicVelocityKms,
   };
 }
 
@@ -521,7 +640,7 @@ function exportViewerSettings() {
   const anchor = document.createElement('a');
   const date = payload.exportedAt.slice(0, 10);
   anchor.href = url;
-  anchor.download = `interactive-mhd-viewer-${date}.json`;
+  anchor.download = `interactive-${embeddedBundle?.localFits ? 'fits' : 'mhd'}-viewer-${date}.json`;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
@@ -534,6 +653,11 @@ async function importViewerSettings(file) {
   try {
     const payload = JSON.parse(await file.text());
     const settings = normaliseImportedSettings(payload);
+    if (window.ivrViewer) {
+      window.ivrViewer.applySettings(settings);
+      returnPlaybackFocus(importSettingsButton);
+      return;
+    }
     localStorage.setItem(VIEWER_SETTINGS_KEY, JSON.stringify(settings));
     status.textContent = 'configuration imported · reloading viewer…';
     window.setTimeout(() => window.location.reload(), 80);
@@ -585,7 +709,7 @@ function refreshOpacitySummary() {
   const mapping = activeOpacityMapping === null
     ? 'custom'
     : activeOpacityMapping === 'onion_shells'
-      ? 'onion shells · equal log-density spacing'
+      ? 'onion shells · equal log-scalar spacing'
       : `PyVista ${activeOpacityMapping}`;
   opacitySummary.textContent = `${mapping} · max α ${maximumOpacity.toPrecision(2)}${densityMappingLabel} · saved locally`;
 }
@@ -839,7 +963,9 @@ document.addEventListener('click', event => {
   }
 });
 
-const savedViewerSettings = loadViewerSettings();
+const savedViewerSettings = embeddedBundle?.viewState?.settings
+  ?? embeddedBundle?.exampleSettings ?? loadViewerSettings();
+const hadSavedViewerSettings = Object.keys(savedViewerSettings).length > 0;
 suppressSettingsSave = true;
 const legacyCustomPoints = savedViewerSettings.opacityPreset === 'custom'
   ? savedViewerSettings.opacityPoints
@@ -908,6 +1034,10 @@ const BAKED_LIGHTING_STRENGTH = 0.0;
 // it, main() switches heavy assets to the bake's stable bundle_id namespace.
 const pageResourceNonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 let resourceVersion = pageResourceNonce;
+const configuredBundleLocation = new URLSearchParams(window.location.search).get('bundle');
+const bundleBaseURL = embeddedBundle ? null : configuredBundleLocation
+  ? new URL(configuredBundleLocation, window.location.href)
+  : new URL('.', window.location.href);
 
 window.addEventListener('pageshow', event => {
   // A back/forward-cache restore revives the old decoder and config together;
@@ -920,7 +1050,8 @@ function resourceURL(path) {
   if (embeddedBundle?.assets && Object.prototype.hasOwnProperty.call(embeddedBundle.assets, embeddedPath)) {
     return embeddedBundle.assets[embeddedPath];
   }
-  const url = new URL(String(path), window.location.href);
+  if (embeddedBundle) throw new Error(`missing embedded asset: ${embeddedPath}`);
+  const url = new URL(String(path), bundleBaseURL);
   url.searchParams.set('__volume_build', resourceVersion);
   return url.href;
 }
@@ -1026,8 +1157,8 @@ async function loadConfig() {
       throw new Error('embedded volume bundle does not contain a config object');
     }
     const cfg = embeddedBundle.config;
-    if (![3, 4, 5, 6].includes(cfg.schema_version)) {
-      throw new Error(`unsupported embedded schema ${String(cfg.schema_version)}; expected 3, 4, 5, or 6`);
+    if (![3, 4, 5, 6, 7].includes(cfg.schema_version)) {
+      throw new Error(`unsupported embedded schema ${String(cfg.schema_version)}; expected 3, 4, 5, 6, or 7`);
     }
     return cfg;
   }
@@ -1040,8 +1171,8 @@ async function loadConfig() {
   } catch (error) {
     throw new Error(`volume_config.json is not valid JSON (${error.message})`);
   }
-  if (![3, 4, 5, 6].includes(cfg.schema_version)) {
-    throw new Error(`unsupported schema ${String(cfg.schema_version)}; expected 3, 4, 5, or 6`);
+  if (![3, 4, 5, 6, 7].includes(cfg.schema_version)) {
+    throw new Error(`unsupported schema ${String(cfg.schema_version)}; expected 3, 4, 5, 6, or 7`);
   }
   return cfg;
 }
@@ -1078,7 +1209,7 @@ function updateDensityScalarBar() {
   const { cfg, clim } = densityScalarState;
   const minimum = densityNormalisedToPhysical(densityWindow[0], cfg, clim);
   const maximum = densityNormalisedToPhysical(densityWindow[1], cfg, clim);
-  document.getElementById('scalarTitle').textContent = `density · ${densityScalarState.units}`;
+  document.getElementById('scalarTitle').textContent = `${densityScalarState.name} · ${densityScalarState.units}`;
   const ticks = document.querySelectorAll('#scalarTicks span');
   ticks.forEach((tick, index) => {
     const fraction = ticks.length > 1 ? index / (ticks.length - 1) : 0;
@@ -1160,7 +1291,11 @@ function populateScalarBar(image, cfg, clim) {
     console.warn('Could not draw scalar bar:', error);
   }
 
-  densityScalarState = { cfg, clim, units: String(cfg.scalar_units ?? 'code units') };
+  densityScalarState = {
+    cfg, clim,
+    name: String(cfg.scalar_name ?? 'density'),
+    units: String(cfg.scalar_units ?? 'code units'),
+  };
   updateDensityScalarBar();
   container.style.display = 'block';
 }
@@ -1268,14 +1403,15 @@ function parseViewDefinitions(config, totalFrames, sourceDimensions) {
 function parseSegmentConfig(cfg) {
   if (cfg.axis_order !== 'XYZ') throw new Error(`axis_order must be XYZ, got ${String(cfg.axis_order)}`);
   if (cfg.grid_location !== 'point') throw new Error('grid_location must be point');
-  if (cfg.schema_version !== 3 && cfg.schema_version !== 4 && cfg.schema_version !== 5) {
-    throw new Error(`segment storage schema must be 3, 4, or 5, got ${String(cfg.schema_version)}`);
+  if (cfg.schema_version !== 3 && cfg.schema_version !== 4 && cfg.schema_version !== 5 && cfg.schema_version !== 7) {
+    throw new Error(`segment storage schema must be 3, 4, 5, or 7, got ${String(cfg.schema_version)}`);
   }
 
   const dimensions = finiteArray(cfg.dimensions, 3, 'dimensions').map((v, i) => positiveInt(v, `dimensions[${i}]`));
   const clim = finiteArray(cfg.clim, 2, 'clim', [0, 1]);
   if (!(clim[1] > clim[0])) throw new Error('clim must satisfy cmax > cmin');
-  densityAxisLabel = cfg.log_scale === true ? 'log density' : 'density';
+  const scalarLabel = String(cfg.scalar_name ?? 'density');
+  densityAxisLabel = cfg.log_scale === true ? `log ${scalarLabel}` : scalarLabel;
   densityMappingLabel = ` · ${cfg.log_scale === true ? 'log ' : ''}${formatScalar(clim[0])}…${formatScalar(clim[1])}`;
   updateOpacityTexture();
   const usePreintegrated = cfg.schema_version >= 4;
@@ -1412,7 +1548,35 @@ async function main() {
   const segmentedPlayback = configs.length > 1;
   let activeSegmentIndex = 0;
   const cfg = configs[0];
+  const ppvMetadata = cfg.ppv ?? manifest.ppv ?? null;
+  const ppvMode = ppvMetadata !== null && typeof ppvMetadata === 'object';
+  const imageFrameMode = ppvMode && Array.isArray(cfg.frame_images);
+  const observedPpvMode = ppvMode && ppvMetadata.source_kind === 'observed';
+  const observationMetadata = ppvMetadata?.observation || {};
+  ppvSettingsScope = ppvMode ? ppvScope(cfg, ppvMetadata) : null;
+  const savedPpvSettings = savedViewerSettings.ppvSettingsScope === ppvSettingsScope ||
+      (!savedViewerSettings.ppvSettingsScope && ppvMetadata?.source_kind === 'mhd')
+    ? savedViewerSettings
+    : {};
+  let ppvTemperatureK = 0;
+  let ppvMolecularMassAmu = Number(ppvMetadata?.default_molecular_mass_amu ?? 27.994915);
+  let ppvSystemicVelocityKms = Number(ppvMetadata?.systemic_velocity_kms ?? 0);
   const runtimes = configs.map(parseSegmentConfig);
+  const fitsMode = observedPpvMode && observationMetadata.source_format === 'FITS';
+  if (fitsMode && !hadSavedViewerSettings && cfg.clim[0] < 0 && cfg.clim[1] > 0) {
+    // Start transparent at the emission baseline without discarding signed
+    // values. The full interval remains available in the opacity editor.
+    const zero = Math.min(0.99, -cfg.clim[0] / (cfg.clim[1] - cfg.clim[0]));
+    lastNamedDensityPreset = 'linear';
+    markOpacityCustom();
+    opacityPoints = Array.from({ length: 13 }, (_, i) => {
+      const x = i / 12;
+      return [x, 0.35 * Math.max(0, (x - zero) / (1 - zero)) ** 2];
+    });
+    volumeColormap.value = 'viridis';
+    updateOpacityTexture();
+    updateVolumeColormap();
+  } else if (ppvMode && !hadSavedViewerSettings) applyDensityPreset('linear');
   const totalFrames = positiveInt(manifest.frames, 'frames');
   const configuredVideoFps = Number(manifest.fps ?? cfg.fps);
   const videoFps = Number.isFinite(configuredVideoFps) && configuredVideoFps > 0
@@ -1434,6 +1598,106 @@ async function main() {
     throw new Error(`timeline covers ${expectedTimelineFrame} frames; config declares ${totalFrames}`);
   }
   timelineInput.max = String(Math.max(totalFrames - 1, 0));
+  if (ppvMode) {
+    document.body.classList.add('ppv');
+    if (innerWidth < 700) opacityEditor.open = fieldControl.open = false;
+    ppvMetadata.bin_count = positiveInt(ppvMetadata.bin_count, 'ppv.bin_count');
+    ppvMetadata.display_grid_bin_width_kms = Number(ppvMetadata.display_grid_bin_width_kms);
+    ppvMetadata.systemic_velocity_kms = Number(ppvMetadata.systemic_velocity_kms ?? 0);
+    if (!Number.isFinite(ppvMetadata.display_grid_bin_width_kms) || ppvMetadata.display_grid_bin_width_kms <= 0 ||
+        !Number.isFinite(ppvMetadata.systemic_velocity_kms)) {
+      throw new Error('PPV bin width and systemic velocity must be finite, with positive bin width');
+    }
+    if (!Array.isArray(ppvMetadata.bin_widths_kms) || ppvMetadata.bin_widths_kms.length === 0) {
+      throw new Error('PPV bin_widths_kms must contain at least one resolution');
+    }
+    const widths = ppvMetadata.bin_widths_kms.map(Number);
+    if (widths.some(value => !Number.isFinite(value) || value <= 0)) {
+      throw new Error('PPV bin_widths_kms must contain positive finite values');
+    }
+    if (widths.length !== totalFrames) throw new Error('PPV bin-width variants must match the encoded frame count');
+    if (widths.some((value, index) => index > 0 && value <= widths[index - 1])) {
+      throw new Error('PPV bin widths must be unique and increasing');
+    }
+    if (!Array.isArray(ppvMetadata.bin_counts) || ppvMetadata.bin_counts.length !== widths.length) {
+      throw new Error('PPV bin_counts must match bin_widths_kms');
+    }
+    const binCounts = ppvMetadata.bin_counts.map((value, index) => positiveInt(value, `bin_counts[${index}]`));
+    ppvMetadata.bin_widths_kms = widths;
+    ppvMetadata.bin_counts = binCounts;
+    if (ppvMetadata.axis !== 'Z' || ppvMetadata.axis_order !== 'XYV') {
+      throw new Error('PPV data must use XYV order with velocity on the third axis');
+    }
+    if (imageFrameMode && (cfg.frame_images.length !== totalFrames ||
+        cfg.frame_images.some(path => typeof path !== 'string' || !path))) {
+      throw new Error('PPV frame_images must contain one image path per resolution node');
+    }
+    ppvMetadata.velocity_start_kms = Number(ppvMetadata.velocity_start_kms);
+    if (!Number.isFinite(ppvMetadata.velocity_start_kms)) {
+      throw new Error('PPV velocity_start_kms must be finite');
+    }
+    ppvTemperatureK = observedPpvMode
+      ? 0
+      : Number(savedPpvSettings.ppvTemperatureK ?? ppvMetadata.default_temperature_k ?? 0);
+    if (!Number.isFinite(ppvTemperatureK)) ppvTemperatureK = 0;
+    ppvTemperatureK = THREE.MathUtils.clamp(ppvTemperatureK, 0, 1e100);
+    const savedSystemicVelocity = Number(savedPpvSettings.ppvSystemicVelocityKms ?? ppvMetadata.systemic_velocity_kms ?? 0);
+    ppvSystemicVelocityKms = Number.isFinite(savedSystemicVelocity) ? savedSystemicVelocity : ppvMetadata.systemic_velocity_kms;
+    const savedMass = Number(savedPpvSettings.ppvMolecularMassAmu ?? ppvMolecularMassAmu);
+    ppvMolecularMassAmu = Number.isFinite(savedMass) && savedMass > 0
+      ? THREE.MathUtils.clamp(savedMass, 0.01, 500)
+      : 27.994915;
+    fieldControl.dataset.ppv = 'true';
+    fieldControl.setAttribute('aria-label', observedPpvMode
+      ? 'Observed PPV metadata and velocity reference'
+      : 'PPV velocity-axis and thermal controls');
+    fieldControl.querySelector('summary').textContent = observedPpvMode
+      ? 'observed PPV metadata'
+      : 'velocity bins and thermal motion';
+    ppvBinControls.hidden = false;
+    ppvThermalControls.hidden = observedPpvMode;
+    ppvTemperatureControls.hidden = observedPpvMode;
+    ppvObservationSummary.hidden = !observedPpvMode;
+    if (observedPpvMode) {
+      const observation = ppvMetadata.observation || {};
+      const line = observation.line || 'spectral line not in FITS header';
+      const unit = observation.brightness_unit || cfg.scalar_units || 'input units';
+      const spacing = Number(observation.channel_spacing_kms ?? ppvMetadata.display_grid_bin_width_kms);
+      const floor = Number(ppvMetadata.resolution_floor_kms ?? spacing);
+      const assumption = ppvMetadata.resolution_floor_assumption || 'native resolution from FITS metadata';
+      const response = assumption.startsWith('channel spacing')
+        ? 'instrument FWHM unknown · native sampling'
+        : `FWHM ${formatScalar(ppvMetadata.effective_native_resolution_fwhm_kms ?? floor)} km/s`;
+      ppvObservationSummary.textContent = `${line} · ${unit}\nminimum bin width ${formatScalar(floor)} km/s\n${response}`;
+      ppvObservationSummary.title = assumption;
+    }
+    document.getElementById('viewControl').hidden = true;
+    document.querySelector('#opacityEditor label span').textContent = 'intensity colormap';
+    document.querySelector('#playbackControl > summary').textContent = 'spectral resolution';
+    document.querySelector('#speedControl > span').textContent = 'hold';
+    document.getElementById('speedControl').title =
+      'Displayed speed. For PPV pseudo-time, 1× holds each spectral resolution for one second. Keyboard −/+ changes dwell time.';
+    timelineInput.setAttribute('aria-label', 'Velocity bin width');
+    ppvTimelineNodes.hidden = false;
+    ppvTimelineNodes.replaceChildren(...widths.map((width, index) => {
+      const node = document.createElement('span');
+      node.className = 'ppvTimelineNode';
+      node.dataset.frame = String(index);
+      node.title = `${ppvMetadata.bin_counts[index]} bins · ${formatScalar(width)} km/s`;
+      return node;
+    }));
+    ppvTimelineNodes.style.display = widths.length > 1 ? 'flex' : 'none';
+    if (imageFrameMode) document.getElementById('playbackControl').dataset.ppvSlides = 'true';
+    document.getElementById('timelineValue').textContent = 'Loading bin resolution…';
+    temperatureInput.value = String(Math.min(ppvTemperatureK, 20));
+    temperatureNumberInput.value = String(ppvTemperatureK);
+    molecularMassInput.value = String(ppvMolecularMassAmu);
+    systemicVelocityInput.value = String(ppvSystemicVelocityKms);
+    const presetValue = ['27.994915', '1.00794'].find(value =>
+      Math.abs(Number(value) - ppvMolecularMassAmu) < 1e-4,
+    );
+    massPreset.value = presetValue ?? 'custom';
+  }
   let activeRuntime = runtimes[0];
   const warmedVideoAssets = new Map();
 
@@ -1477,6 +1741,9 @@ async function main() {
 
   const dimensions = finiteArray(cfg.dimensions, 3, 'dimensions').map((v, i) => positiveInt(v, `dimensions[${i}]`));
   const [nx, ny, nz] = dimensions;
+  if (ppvMode && (ppvMetadata.bin_count !== nz || nx < 2 || ny < 2 || nz < 2)) {
+    throw new Error('PPV bin_count must match the third volume dimension and every axis needs at least two voxels');
+  }
   const clim = finiteArray(cfg.clim, 2, 'clim', [0, 1]);
   if (!(clim[1] > clim[0])) throw new Error('clim must satisfy cmax > cmin');
   const usePreintegrated = cfg.schema_version >= 4;
@@ -1867,10 +2134,71 @@ async function main() {
     texture.colorSpace = THREE.NoColorSpace;
     return texture;
   }
-  const volumeTexture = makeVideoFrameTexture(primaryVideo);
-  const secondaryVolumeTexture = makeVideoFrameTexture(secondaryVideo);
+  function makeInitialVolumeTexture(video) {
+    if (!imageFrameMode) return makeVideoFrameTexture(video);
+    const texture = new THREE.Texture();
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.flipY = false;
+    texture.colorSpace = THREE.NoColorSpace;
+    return texture;
+  }
+  const volumeTexture = makeInitialVolumeTexture(primaryVideo);
+  const secondaryVolumeTexture = makeInitialVolumeTexture(secondaryVideo);
 
   const textureLoader = new THREE.TextureLoader();
+  const ppvFrameTextures = new Map();
+  const ppvFrameLoads = new Map();
+  async function loadPpvAtlasFrame(frameIndex, prefetchNext = true) {
+    if (!imageFrameMode) throw new Error('PPV image frames are not available in this bundle');
+    const frame = THREE.MathUtils.clamp(Math.round(frameIndex), 0, totalFrames - 1);
+    let texture = ppvFrameTextures.get(frame);
+    if (!texture) {
+      let loading = ppvFrameLoads.get(frame);
+      if (!loading) {
+        const path = cfg.frame_images[frame];
+        loading = textureLoader.loadAsync(resourceURL(path)).then(loadedTexture => {
+          const imageWidth = loadedTexture.image?.naturalWidth || loadedTexture.image?.width;
+          const imageHeight = loadedTexture.image?.naturalHeight || loadedTexture.image?.height;
+          if (imageWidth !== atlasSize[0] || imageHeight !== atlasSize[1]) {
+            loadedTexture.dispose();
+            throw new Error(`PPV atlas ${path} is ${imageWidth}×${imageHeight}, expected ${atlasSize.join('×')}`);
+          }
+          loadedTexture.minFilter = THREE.LinearFilter;
+          loadedTexture.magFilter = THREE.LinearFilter;
+          loadedTexture.generateMipmaps = false;
+          loadedTexture.wrapS = THREE.ClampToEdgeWrapping;
+          loadedTexture.wrapT = THREE.ClampToEdgeWrapping;
+          loadedTexture.flipY = false;
+          loadedTexture.colorSpace = THREE.NoColorSpace;
+          loadedTexture.needsUpdate = true;
+          ppvFrameTextures.set(frame, loadedTexture);
+          return loadedTexture;
+        }).finally(() => ppvFrameLoads.delete(frame));
+        ppvFrameLoads.set(frame, loading);
+      }
+      texture = await loading;
+      for (const [oldestFrame, oldTexture] of ppvFrameTextures) {
+        if (ppvFrameTextures.size <= 4) break;
+        if (oldestFrame === frame || oldestFrame === currentTimelineFrame) continue;
+        oldTexture.dispose();
+        ppvFrameTextures.delete(oldestFrame);
+      }
+    }
+    if (prefetchNext && totalFrames > 1) {
+      const nextFrame = frame >= totalFrames - 1 ? 0 : frame + 1;
+      if (!ppvFrameTextures.has(nextFrame)) {
+        void loadPpvAtlasFrame(nextFrame, false).catch(error => {
+          console.warn(`could not prefetch PPV resolution image: ${error.message || error}`);
+        });
+      }
+    }
+    return texture;
+  }
+
   async function loadIndirection(runtime) {
     if (!runtime.useSparseBricks) return null;
     const sourceTexture = await textureLoader.loadAsync(resourceURL(runtime.cfg.indirection)).catch(error => {
@@ -1960,6 +2288,9 @@ async function main() {
   let actualQuality = atlasMegapixels > 24
     ? Math.max(minimumQuality, Math.min(baseQuality, 300 / Math.max(volumeDiagonal, 1)))
     : baseQuality;
+  function effectiveRayQuality() {
+    return ppvMode && ppvTemperatureK > 0 ? Math.min(actualQuality, 0.55) : actualQuality;
+  }
   const performanceEpoch = performance.now();
   const runtimePerformanceStates = runtimes.map(runtime => {
     const megapixels = runtime.atlasSize[0] * runtime.atlasSize[1] / 1e6;
@@ -2074,10 +2405,13 @@ async function main() {
       uLightRange: { value: new THREE.Vector2(...lightRange) },
       uMaxSkipVoxels: { value: maxSkipVoxels },
       uSkipSafety: { value: skipSafety },
-      uSamplesPerVoxel: { value: actualQuality },
+      uSamplesPerVoxel: { value: effectiveRayQuality() },
       uDensityScale: { value: initialDensity },
       uOpacityUnitDistance: { value: pyVistaOpacityUnitDistance([nx - 1, ny - 1, nz - 1]) },
       uDensityWindow: { value: new THREE.Vector2(...densityWindow) },
+      uThermalSigmaChannels: { value: ppvMode
+        ? Math.min(thermalSigmaBins(ppvTemperatureK, ppvMolecularMassAmu, ppvMetadata.display_grid_bin_width_kms), 1e6)
+        : 0 },
       uLighting: { value: THREE.MathUtils.clamp(BAKED_LIGHTING_STRENGTH, 0, 1) },
     },
 
@@ -2117,6 +2451,7 @@ async function main() {
       uniform vec2 uLightRange;
       uniform float uMaxSkipVoxels, uSkipSafety;
       uniform float uSamplesPerVoxel, uDensityScale, uOpacityUnitDistance, uLighting;
+      uniform float uThermalSigmaChannels;
       uniform vec2 uDensityWindow;
       varying vec3 vWorld;
 
@@ -2205,6 +2540,23 @@ async function main() {
         float d0 = texture2D(uVolume, atlasUV(p.xy, z0, uMainOrigin, uMainTileSize, uMainTileStride, uMainGutter, uMainGrid, uMainDepth)).r;
         float d1 = texture2D(uVolume, atlasUV(p.xy, z1, uMainOrigin, uMainTileSize, uMainTileStride, uMainGutter, uMainGrid, uMainDepth)).r;
         return mix(d0, d1, z - z0);
+      }
+
+      float sampleThermallyBroadenedDensity(vec3 p) {
+        float sigma = uThermalSigmaChannels;
+        if (sigma <= 1e-4) return sampleDensity(p);
+        float channelStep = max(sigma / 8.0, 0.5);
+        float weightedDensity = 0.0;
+        float totalWeight = 0.0;
+        for (int tap = -16; tap <= 16; tap++) {
+          float channelOffset = float(tap) * channelStep;
+          float normalisedOffset = channelOffset / sigma;
+          float weight = exp(-0.5 * normalisedOffset * normalisedOffset);
+          float offsetCoordinate = channelOffset / max(uDimensions.z - 1.0, 1.0);
+          weightedDensity += sampleDensity(p + vec3(0.0, 0.0, offsetCoordinate)) * weight;
+          totalWeight += weight;
+        }
+        return weightedDensity / max(totalWeight, 1e-6);
       }
 
       float helperTexel(vec3 index) {
@@ -2329,7 +2681,7 @@ async function main() {
             density = nextDensity;
             reuseDensity = false;
           } else {
-            density = sampleDensity(p);
+            density = sampleThermallyBroadenedDensity(p);
           }
 
           if (uUsePreintegrated > 0.5) {
@@ -2338,7 +2690,7 @@ async function main() {
             // to sit just above the visibility threshold: two similar-looking
             // endpoints can still enclose a one-voxel HDR peak.
             float helper = sampleHelperNearest(p);
-            bool inGuard = helper > uEmptyCodeMax;
+            bool inGuard = helper > uEmptyCodeMax || uThermalSigmaChannels > 1e-4;
             if (!inGuard && density < uVisibleThreshold) {
               float skipVoxels = clamp(helper / max(uEmptyCodeMax, 1e-6), 0.0, 1.0) * uMaxSkipVoxels;
               float safeSkip = skipVoxels * uSkipSafety / voxelRate;
@@ -2357,18 +2709,18 @@ async function main() {
             float voxelDistance = segmentDistance * voxelRate;
             vec3 endViewPoint = rayOrigin + rayDirection * (t + segmentDistance) + 0.5;
             vec3 endPoint = uSampleOrigin + endViewPoint * uSampleScale;
-            float densityEnd = sampleDensity(endPoint);
+            float densityEnd = sampleThermallyBroadenedDensity(endPoint);
             bool endpointsVisible = max(density, densityEnd) >= uVisibleThreshold;
             bool gradientAdaptive =
               abs(densityEnd - density) > uAdaptiveThreshold * max(voxelDistance, 1e-3);
             // Always inspect the midpoint in a guard cell.  Gradient-only
             // refinement cannot detect a symmetric peak whose endpoints are
             // both low and nearly equal.
-            bool sampleMidpoint = inGuard || gradientAdaptive;
+            bool sampleMidpoint = gradientAdaptive;
             vec3 midpointViewPoint = rayOrigin + rayDirection * (t + 0.5 * segmentDistance) + 0.5;
             vec3 midpoint = uSampleOrigin + midpointViewPoint * uSampleScale;
             float densityMid = 0.0;
-            if (sampleMidpoint) densityMid = sampleDensity(midpoint);
+            if (sampleMidpoint) densityMid = sampleThermallyBroadenedDensity(midpoint);
             bool midpointVisible = sampleMidpoint && densityMid >= uVisibleThreshold;
 
             if (endpointsVisible || midpointVisible) {
@@ -2415,7 +2767,7 @@ async function main() {
             } else {
               float helper = sampleHelperNearest(p);
               float skipVoxels = 0.0;
-              if (helper <= uEmptyCodeMax) {
+              if (helper <= uEmptyCodeMax && uThermalSigmaChannels <= 1e-4) {
                 skipVoxels = clamp(helper / max(uEmptyCodeMax, 1e-6), 0.0, 1.0) * uMaxSkipVoxels;
               }
               float safeSkip = skipVoxels * uSkipSafety / voxelRate;
@@ -2439,17 +2791,24 @@ async function main() {
 
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
   simulationGroup.add(mesh);
+  const displaySpacing = spacing.slice();
+  if (fitsMode) {
+    // Velocity has no sky-plane length unit. Match the box height to the
+    // geometric mean of its sky-plane sides on the fixed native bin grid.
+    const [xCells, yCells, vCells] = sourceDimensions;
+    displaySpacing[2] = Math.sqrt(xCells * spacing[0] * yCells * spacing[1]) / vCells;
+  }
   const sourceExtent = new THREE.Vector3(
-    (sourceDimensions[0] - 1) * spacing[0],
-    (sourceDimensions[1] - 1) * spacing[1],
-    (sourceDimensions[2] - 1) * spacing[2],
+    (sourceDimensions[0] - 1) * displaySpacing[0],
+    (sourceDimensions[1] - 1) * displaySpacing[1],
+    (sourceDimensions[2] - 1) * displaySpacing[2],
   );
   const sourceNormalisation = Math.max(sourceExtent.x, sourceExtent.y, sourceExtent.z, 1e-12);
   const sourceDisplayExtent = sourceExtent.clone().multiplyScalar(1 / sourceNormalisation);
   const canvasCellDisplayExtent = new THREE.Vector3(
-    sourceDimensions[0] * spacing[0],
-    sourceDimensions[1] * spacing[1],
-    sourceDimensions[2] * spacing[2],
+    sourceDimensions[0] * displaySpacing[0],
+    sourceDimensions[1] * displaySpacing[1],
+    sourceDimensions[2] * displaySpacing[2],
   ).multiplyScalar(1 / sourceNormalisation);
   const canvasOutline = new THREE.Box3Helper(
     new THREE.Box3(
@@ -2463,6 +2822,47 @@ async function main() {
   const coreOutline = new THREE.Group();
   coreOutline.name = 'current CoreCube component cell AABBs';
   simulationGroup.add(coreOutline);
+
+  const ppvAxisGroup = new THREE.Group();
+  ppvAxisGroup.name = 'PPV velocity-axis bin ticks';
+  ppvAxisGroup.visible = ppvMode && canvasBoundsToggle.checked;
+  ppvAxisGroup.renderOrder = 6;
+  simulationGroup.add(ppvAxisGroup);
+  const ppvAxisTickMaterial = new THREE.LineBasicMaterial({
+    color: 0xe4eaf4, depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  const ppvAxisTickPositions = new Float32Array((2 + 2 * 97) * 3);
+  const ppvAxisTicks = new THREE.LineSegments(
+    new THREE.BufferGeometry().setAttribute(
+      'position', new THREE.BufferAttribute(ppvAxisTickPositions, 3).setUsage(THREE.DynamicDrawUsage),
+    ),
+    ppvAxisTickMaterial,
+  );
+  ppvAxisTicks.geometry.setDrawRange(0, 0);
+  ppvAxisTicks.renderOrder = 6;
+  ppvAxisTicks.frustumCulled = false;
+  ppvAxisGroup.add(ppvAxisTicks);
+  const ppvThermalTickPositions = new Float32Array(6 * 3);
+  const ppvThermalTicks = new THREE.LineSegments(
+    new THREE.BufferGeometry().setAttribute(
+      'position', new THREE.BufferAttribute(ppvThermalTickPositions, 3).setUsage(THREE.DynamicDrawUsage),
+    ),
+    new THREE.LineBasicMaterial({ color: 0xffad55, depthTest: false, depthWrite: false, toneMapped: false }),
+  );
+  ppvThermalTicks.geometry.setDrawRange(0, 0);
+  ppvThermalTicks.renderOrder = 7;
+  ppvThermalTicks.frustumCulled = false;
+  ppvAxisGroup.add(ppvThermalTicks);
+  const ppvSystemicTick = new THREE.LineSegments(
+    new THREE.BufferGeometry().setAttribute(
+      'position', new THREE.BufferAttribute(new Float32Array(6), 3).setUsage(THREE.DynamicDrawUsage),
+    ),
+    new THREE.LineBasicMaterial({ color: 0x57ddc9, depthTest: false, depthWrite: false, toneMapped: false }),
+  );
+  ppvSystemicTick.geometry.setDrawRange(0, 0);
+  ppvSystemicTick.renderOrder = 8;
+  ppvSystemicTick.frustumCulled = false;
+  ppvAxisGroup.add(ppvSystemicTick);
 
   function updateCoreOutlines(componentBounds) {
     while (coreOutline.children.length < componentBounds.length) {
@@ -2483,7 +2883,7 @@ async function main() {
   simulationGroup.add(axes);
 
   function sourceCellCoordinateToWorld(value, axis) {
-    return (value * spacing[axis] - sourceExtent.getComponent(axis) * 0.5) / sourceNormalisation;
+    return (value * displaySpacing[axis] - sourceExtent.getComponent(axis) * 0.5) / sourceNormalisation;
   }
 
   function bitIsSet(bytes, index) {
@@ -2668,7 +3068,7 @@ async function main() {
             const pointBase = flatPoint * 3;
             for (let axis = 0; axis < 3; axis++) {
               const pixel = data.points[pointBase + axis] / 65535 * (data.dimensions[axis] - 1);
-              const physical = pixel * spacing[axis] - sourceExtent.getComponent(axis) * 0.5;
+              const physical = pixel * displaySpacing[axis] - sourceExtent.getComponent(axis) * 0.5;
               positions[pointIndex * 3 + axis] = physical / sourceNormalisation;
             }
             const physicalStrength = data.fieldStrengthRange[0]
@@ -2757,6 +3157,7 @@ async function main() {
   fieldColormap.addEventListener('change', () => streamlineController?.updateColormap());
   canvasBoundsToggle.addEventListener('change', () => {
     canvasOutline.visible = canvasBoundsToggle.checked;
+    ppvAxisGroup.visible = ppvMode && canvasBoundsToggle.checked;
     renderDirty = true;
     saveViewerSettings();
   });
@@ -2781,8 +3182,8 @@ async function main() {
     const viewDimensions = viewIntervals.map(value => Math.max(value + 1, 1));
     const sampleOrigin = viewLower.map((value, axis) => (value - cropOrigin[axis]) / storageIntervals[axis]);
     const sampleScale = viewIntervals.map((value, axis) => value / storageIntervals[axis]);
-    const viewExtent = new THREE.Vector3(...viewIntervals.map((value, axis) => value * spacing[axis]));
-    const viewCentre = new THREE.Vector3(...viewLower.map((value, axis) => value * spacing[axis]))
+    const viewExtent = new THREE.Vector3(...viewIntervals.map((value, axis) => value * displaySpacing[axis]));
+    const viewCentre = new THREE.Vector3(...viewLower.map((value, axis) => value * displaySpacing[axis]))
       .addScaledVector(viewExtent, 0.5);
     const sourceCentre = sourceExtent.clone().multiplyScalar(0.5);
     mesh.scale.copy(viewExtent).multiplyScalar(1 / sourceNormalisation);
@@ -2796,6 +3197,13 @@ async function main() {
     uniforms.uSampleScale.value.set(...sampleScale);
     cameraFocus.copy(mesh.position);
     cameraDistance = Math.max(0.45, 2.25 * Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z));
+    if (fitsMode) {
+      // Keep the whole cell box clear of the bottom playback panel.
+      const panelHeight = document.getElementById('playbackControl').offsetHeight;
+      const usable = Math.max(0.5, 1 - 2 * panelHeight / innerHeight);
+      cameraDistance = Math.max(2.5, 1.85 / usable, 2.12 / camera.aspect)
+        * Math.max(...canvasCellDisplayExtent.toArray());
+    }
 
     const [outlineLower, outlineUpper] = activeView.sourceCellBounds;
     canvasOutline.box.min.set(...outlineLower.map((value, axis) => sourceCellCoordinateToWorld(value, axis)));
@@ -2834,9 +3242,12 @@ async function main() {
   let activeSlot = videoSlots[0];
   let nextSlotPromise = null;
 
-  let userPaused = false;
-  let selectedPlaybackRate = 1.0;
+  const localFits = fitsMode && embeddedBundle?.localFits;
+  const viewState = localFits ? embeddedBundle.viewState : null;
+  let userPaused = Boolean(localFits);
+  let selectedPlaybackRate = localFits ? 0 : 1;
   let lastNonzeroPlaybackRate = 1.0;
+  let ppvDwellSeconds = viewState?.dwell ?? 1.0;
   let timelineScrubbing = false;
   let resumeAfterScrub = false;
   let timelineSeekGeneration = 0;
@@ -2855,8 +3266,205 @@ async function main() {
   let frameSeekPending = false;
   let scrubPreviewTimer = null;
   let pendingScrubPreviewFrame = null;
+  let ppvPlaybackTimer = null;
   const mediaPlaybackRateScale = 0.375;
   const scrubPreviewIntervalMs = 70;
+  let selectedPpvBinWidthKms = ppvMode ? ppvMetadata.bin_widths_kms[0] : 1;
+  let selectedPpvBinCount = ppvMode ? ppvMetadata.bin_counts[0] : 1;
+  const ppvAxisOutward = new THREE.Vector3();
+  const ppvAxisCandidate = new THREE.Vector3();
+  const ppvAxisProjectedCentre = new THREE.Vector3();
+  const ppvAxisProjectedCandidate = new THREE.Vector3();
+  const ppvAxisLowerAnchor = new THREE.Vector3();
+  const ppvAxisUpperAnchor = new THREE.Vector3();
+  const ppvAxisRangeAnchor = new THREE.Vector3();
+  const ppvAxisProjected = new THREE.Vector3();
+  let ppvAxisLabelOffset = 0;
+
+  function drawPpvAxisTicks() {
+    if (!ppvMode) return;
+    const baseBinCount = ppvMetadata.bin_count;
+    const binCount = selectedPpvBinCount;
+    const binsPerDisplayedBin = selectedPpvBinWidthKms / ppvMetadata.display_grid_bin_width_kms;
+    const startVelocity = ppvMetadata.velocity_start_kms - ppvSystemicVelocityKms;
+    const endVelocity = ppvMetadata.velocity_start_kms + (baseBinCount - 1) * ppvMetadata.display_grid_bin_width_kms
+      - ppvSystemicVelocityKms;
+    const sigma = thermalSigmaBins(ppvTemperatureK, ppvMolecularMassAmu, ppvMetadata.display_grid_bin_width_kms);
+    const box = canvasOutline.box;
+    const size = box.getSize(new THREE.Vector3());
+    const centre = box.getCenter(new THREE.Vector3());
+    camera.updateMatrixWorld();
+    simulationGroup.updateMatrixWorld(true);
+    ppvAxisProjectedCentre.copy(centre);
+    simulationGroup.localToWorld(ppvAxisProjectedCentre);
+    ppvAxisProjectedCentre.project(camera);
+    let selectedCorner = [1, 1];
+    let greatestProjectedDistance = -1;
+    for (const xSign of [-1, 1]) {
+      for (const ySign of [-1, 1]) {
+        ppvAxisCandidate.set(
+          xSign > 0 ? box.max.x : box.min.x,
+          ySign > 0 ? box.max.y : box.min.y,
+          centre.z,
+        );
+        simulationGroup.localToWorld(ppvAxisCandidate);
+        ppvAxisProjectedCandidate.copy(ppvAxisCandidate).project(camera);
+        const dx = ppvAxisProjectedCandidate.x - ppvAxisProjectedCentre.x;
+        const dy = ppvAxisProjectedCandidate.y - ppvAxisProjectedCentre.y;
+        const distance = dx * dx + dy * dy;
+        if (distance > greatestProjectedDistance) {
+          greatestProjectedDistance = distance;
+          selectedCorner = [xSign, ySign];
+        }
+      }
+    }
+    const [xSign, ySign] = selectedCorner;
+    const axisX = xSign > 0 ? box.max.x : box.min.x;
+    const axisY = ySign > 0 ? box.max.y : box.min.y;
+    ppvAxisOutward.set(xSign, ySign, 0).normalize();
+    const markLength = Math.max(Math.min(size.x, size.y, size.z) * 0.035, 0.006);
+    const tickCount = Math.min(binCount, 96);
+    const tickStride = Math.max(1, Math.ceil(binCount / tickCount));
+    const tickAttribute = ppvAxisTicks.geometry.getAttribute('position');
+    let lineIndex = 0;
+    const writeLine = (attribute, ax, ay, az, bx, by, bz) => {
+      attribute.setXYZ(lineIndex++, ax, ay, az);
+      attribute.setXYZ(lineIndex++, bx, by, bz);
+    };
+
+    for (let bin = 0; bin <= binCount; bin += tickStride) {
+      const binEdge = Math.min(bin * binsPerDisplayedBin, baseBinCount);
+      const z = box.min.z + binEdge / baseBinCount * size.z;
+      writeLine(tickAttribute, axisX, axisY, z,
+        axisX + ppvAxisOutward.x * markLength, axisY + ppvAxisOutward.y * markLength, z);
+    }
+    if (binCount % tickStride !== 0) {
+      writeLine(tickAttribute, axisX, axisY, box.max.z,
+        axisX + ppvAxisOutward.x * markLength, axisY + ppvAxisOutward.y * markLength, box.max.z);
+    }
+    tickAttribute.needsUpdate = true;
+    ppvAxisTicks.geometry.setDrawRange(0, lineIndex);
+    ppvAxisTicks.geometry.computeBoundingSphere();
+
+    const systemicBin = (ppvSystemicVelocityKms - ppvMetadata.velocity_start_kms)
+      / ppvMetadata.display_grid_bin_width_kms;
+    const systemicAttribute = ppvSystemicTick.geometry.getAttribute('position');
+    if (systemicBin >= 0 && systemicBin <= baseBinCount - 1) {
+      const systemicZ = box.min.z + (systemicBin + 0.5) / baseBinCount * size.z;
+      systemicAttribute.setXYZ(0, axisX, axisY, systemicZ);
+      systemicAttribute.setXYZ(1, axisX + ppvAxisOutward.x * markLength * 1.4,
+        axisY + ppvAxisOutward.y * markLength * 1.4, systemicZ);
+      systemicAttribute.needsUpdate = true;
+      ppvSystemicTick.geometry.setDrawRange(0, 2);
+      ppvSystemicTick.geometry.computeBoundingSphere();
+    } else {
+      ppvSystemicTick.geometry.setDrawRange(0, 0);
+    }
+
+    lineIndex = 0;
+    const thermalAttribute = ppvThermalTicks.geometry.getAttribute('position');
+    let thermalLineCount = 0;
+    if (sigma > 0) {
+      const halfSpan = Math.min(3 * sigma / baseBinCount, 0.5);
+      const lowZ = centre.z - halfSpan * size.z;
+      const highZ = centre.z + halfSpan * size.z;
+      const offset = markLength * 1.5;
+      const bracketX = axisX + ppvAxisOutward.x * offset;
+      const bracketY = axisY + ppvAxisOutward.y * offset;
+      const capStartX = bracketX - ppvAxisOutward.x * markLength * 0.5;
+      const capStartY = bracketY - ppvAxisOutward.y * markLength * 0.5;
+      const capEndX = bracketX + ppvAxisOutward.x * markLength * 0.5;
+      const capEndY = bracketY + ppvAxisOutward.y * markLength * 0.5;
+      writeLine(thermalAttribute, bracketX, bracketY, lowZ, bracketX, bracketY, highZ);
+      writeLine(thermalAttribute, capStartX, capStartY, lowZ, capEndX, capEndY, lowZ);
+      writeLine(thermalAttribute, capStartX, capStartY, highZ, capEndX, capEndY, highZ);
+    thermalLineCount = lineIndex / 2;
+    }
+    thermalAttribute.needsUpdate = true;
+    ppvThermalTicks.geometry.setDrawRange(0, thermalLineCount * 2);
+    ppvThermalTicks.geometry.computeBoundingSphere();
+
+    const labelOffset = markLength * 2;
+    const setAnchor = (target, z) => target.set(
+      axisX + ppvAxisOutward.x * labelOffset,
+      axisY + ppvAxisOutward.y * labelOffset,
+      z,
+    );
+    setAnchor(ppvAxisLowerAnchor, box.min.z + 0.5 / baseBinCount * size.z);
+    setAnchor(ppvAxisUpperAnchor, box.max.z - 0.5 / baseBinCount * size.z);
+    setAnchor(ppvAxisRangeAnchor, centre.z);
+    ppvAxisLabelOffset = labelOffset;
+    ppvAxisLowerLabelElement.textContent = `${formatScalar(startVelocity)} km/s`;
+    ppvAxisUpperLabelElement.textContent = `${formatScalar(endVelocity)} km/s`;
+    ppvAxisRangeLabelElement.textContent = `v ${formatScalar(startVelocity)}…${formatScalar(endVelocity)} km/s`;
+    ppvAxisLabels.hidden = false;
+
+    vAxisSummary.textContent = `${binCount} bins · ${formatScalar(startVelocity)}…${formatScalar(endVelocity)} km/s · v=0 at ${formatScalar(ppvSystemicVelocityKms)} km/s`;
+    thermalSummary.textContent = ppvTemperatureK === 0
+      ? 'Thermal σ 0 km/s · thermal motion disabled'
+      : `Thermal σ ${formatScalar(sigma * ppvMetadata.display_grid_bin_width_kms)} km/s · ±3σ shown on axis`;
+  }
+
+  function updatePpvAxisLabels() {
+    if (!ppvMode) return;
+    if (!ppvAxisGroup.visible) {
+      ppvAxisLabels.hidden = true;
+      return;
+    }
+    ppvAxisLabels.hidden = false;
+    camera.updateMatrixWorld();
+    simulationGroup.updateMatrixWorld(true);
+    ppvAxisProjected.copy(ppvAxisRangeAnchor);
+    simulationGroup.localToWorld(ppvAxisProjected);
+    ppvAxisProjected.project(camera);
+    const outwardPoint = ppvAxisCandidate.copy(ppvAxisRangeAnchor)
+      .addScaledVector(ppvAxisOutward, ppvAxisLabelOffset);
+    simulationGroup.localToWorld(outwardPoint);
+    outwardPoint.project(camera);
+    const side = outwardPoint.x >= ppvAxisProjected.x ? 'right' : 'left';
+    ppvAxisLowerLabelElement.dataset.side = side;
+    ppvAxisUpperLabelElement.dataset.side = side;
+    ppvAxisRangeLabelElement.dataset.side = side;
+    const projectAnchor = (anchor, element) => {
+      ppvAxisProjected.copy(anchor);
+      simulationGroup.localToWorld(ppvAxisProjected);
+      ppvAxisProjected.project(camera);
+      if (ppvAxisProjected.z < -1 || ppvAxisProjected.z > 1 ||
+          Math.abs(ppvAxisProjected.x) > 1.1 || Math.abs(ppvAxisProjected.y) > 1.1) {
+        element.style.display = 'none';
+        return null;
+      }
+      const x = (ppvAxisProjected.x * 0.5 + 0.5) * innerWidth;
+      const y = (-ppvAxisProjected.y * 0.5 + 0.5) * innerHeight;
+      element.style.left = `${x}px`;
+      element.style.top = `${y}px`;
+      element.style.display = 'block';
+      const labelBounds = element.getBoundingClientRect();
+      const overlapsControl = [fieldControl, opacityEditor, document.getElementById('playbackControl'),
+        document.getElementById('diagnostics'), document.getElementById('scalarBar'),
+        document.getElementById('fieldScalarBar'), document.getElementById('info')].some(control => {
+        if (!control || control.hidden || getComputedStyle(control).display === 'none') return false;
+        const bounds = control.getBoundingClientRect();
+        return labelBounds.left < bounds.right && labelBounds.right > bounds.left
+          && labelBounds.top < bounds.bottom && labelBounds.bottom > bounds.top;
+      });
+      if (overlapsControl) {
+        element.style.display = 'none';
+        return null;
+      }
+      return { x, y };
+    };
+    const lower = projectAnchor(ppvAxisLowerAnchor, ppvAxisLowerLabelElement);
+    const upper = projectAnchor(ppvAxisUpperAnchor, ppvAxisUpperLabelElement);
+    const overlaps = lower !== null && upper !== null && Math.hypot(lower.x - upper.x, lower.y - upper.y) < 110;
+    if (overlaps || lower === null || upper === null) {
+      ppvAxisLowerLabelElement.style.display = 'none';
+      ppvAxisUpperLabelElement.style.display = 'none';
+      projectAnchor(ppvAxisRangeAnchor, ppvAxisRangeLabelElement);
+    } else {
+      ppvAxisRangeLabelElement.style.display = 'none';
+    }
+  }
 
   function formatTimelineTime(frameIndex) {
     const seconds = Math.max(0, frameIndex) / videoFps;
@@ -2871,16 +3479,31 @@ async function main() {
     );
     if (synchroniseField) currentTimelineFrame = frame;
     if (updateSlider) timelineInput.value = String(frame);
-    const parts = activeView.frameCount === totalFrames
-      ? [`frame ${frame + 1} / ${totalFrames}`]
-      : [`${activeView.label} ${frame - activeView.firstFrame + 1} / ${activeView.frameCount}`, `global ${frame + 1} / ${totalFrames}`];
-    const snapshot = streamlineData?.snapshots?.[frame];
-    const simulationTime = streamlineData?.times_myr?.[frame];
-    if (snapshot !== undefined) parts.push(`snap ${snapshot}`);
-    if (simulationTime !== undefined) parts.push(`${Number(simulationTime).toFixed(4)} Myr`);
-    else parts.push(formatTimelineTime(frame));
-    timelineValue.value = parts.join(' · ');
-    if (synchroniseField) streamlineController?.update(frame);
+    if (ppvMode) {
+      ppvTimelineNodes.querySelectorAll('.ppvTimelineNode').forEach(node => {
+        node.dataset.active = String(Number(node.dataset.frame) === frame - activeView.firstFrame);
+      });
+    }
+    const parts = ppvMode
+      ? (() => {
+        const variantIndex = THREE.MathUtils.clamp(frame - activeView.firstFrame, 0, ppvMetadata.bin_widths_kms.length - 1);
+        selectedPpvBinWidthKms = ppvMetadata.bin_widths_kms[variantIndex];
+        selectedPpvBinCount = ppvMetadata.bin_counts[variantIndex];
+        if (synchroniseField) drawPpvAxisTicks();
+        return [`${selectedPpvBinCount} bins, bin width = ${formatScalar(selectedPpvBinWidthKms)} km/s`];
+      })()
+      : activeView.frameCount === totalFrames
+        ? [`frame ${frame + 1} / ${totalFrames}`]
+        : [`${activeView.label} ${frame - activeView.firstFrame + 1} / ${activeView.frameCount}`, `global ${frame + 1} / ${totalFrames}`];
+    if (!ppvMode) {
+      const snapshot = streamlineData?.snapshots?.[frame];
+      const simulationTime = streamlineData?.times_myr?.[frame];
+      if (snapshot !== undefined) parts.push(`snap ${snapshot}`);
+      if (simulationTime !== undefined) parts.push(`${Number(simulationTime).toFixed(4)} Myr`);
+      else parts.push(formatTimelineTime(frame));
+    }
+    timelineValue.textContent = parts.join(' · ');
+    if (synchroniseField && !ppvMode) streamlineController?.update(frame);
   }
 
   function updateTimelineFromVideo(mediaTime = vid.currentTime, decodedFrame = false) {
@@ -2911,7 +3534,29 @@ async function main() {
     setTimelineDisplay(globalFrame);
   }
 
+  async function previewPpvFrame(frameIndex) {
+    if (!imageFrameMode || !timelineScrubbing) return;
+    const frame = THREE.MathUtils.clamp(Math.round(frameIndex), activeView.firstFrame, activeView.lastFrame);
+    const generation = ++timelineSeekGeneration;
+    try {
+      const texture = await loadPpvAtlasFrame(frame);
+      if (generation !== timelineSeekGeneration || !timelineScrubbing) return;
+      activeSlot.texture = texture;
+      texture.needsUpdate = true;
+      material.uniforms.uVolume.value = texture;
+      setTimelineDisplay(frame, false, true);
+      videoFrameDirty = true;
+      renderDirty = true;
+    } catch (error) {
+      if (generation === timelineSeekGeneration) {
+        fatalError = `could not load spectral-resolution node: ${error?.message || String(error)}`;
+        updateStatus();
+      }
+    }
+  }
+
   function requestScrubPreview(frameIndex) {
+    if (ppvMode) return;
     pendingScrubPreviewFrame = THREE.MathUtils.clamp(
       Math.round(frameIndex), activeView.firstFrame, activeView.lastFrame,
     );
@@ -2946,6 +3591,24 @@ async function main() {
   }
 
   function refreshSpeedControl() {
+    if (ppvMode) {
+      playbackRateInput.replaceChildren();
+      const pauseOption = document.createElement('option');
+      pauseOption.value = '0';
+      pauseOption.textContent = '0× · pause';
+      const playOption = document.createElement('option');
+      playOption.value = '1';
+      playOption.textContent = `▶ · ${ppvDwellSeconds.toFixed(1)} s/node`;
+      playbackRateInput.append(pauseOption, playOption);
+      playbackRateInput.value = selectedPlaybackRate === 0 ? '0' : '1';
+      playbackRateInput.disabled = !metadataReady;
+      document.querySelector('#speedControl > span').textContent = `hold · ${ppvDwellSeconds.toFixed(1)} s/node`;
+      speedDownButton.setAttribute('aria-label', 'Shorten time between resolution nodes');
+      speedUpButton.setAttribute('aria-label', 'Lengthen time between resolution nodes');
+      speedDownButton.disabled = !metadataReady || ppvDwellSeconds <= 0.5;
+      speedUpButton.disabled = !metadataReady;
+      return;
+    }
     playbackRateInput.querySelector('option[data-keyboard-rate]')?.remove();
     const value = String(selectedPlaybackRate);
     if (![...playbackRateInput.options].some(option => option.value === value)) {
@@ -2965,6 +3628,27 @@ async function main() {
   }
 
   function setPlaybackRate(rate, requestPlay = true) {
+    if (ppvMode) {
+      const shouldPause = Number(rate) === 0;
+      selectedPlaybackRate = shouldPause ? 0 : 1;
+      if (!shouldPause) lastNonzeroPlaybackRate = 1;
+      refreshSpeedControl();
+      if (shouldPause) {
+        if (ppvPlaybackTimer !== null) clearTimeout(ppvPlaybackTimer);
+        ppvPlaybackTimer = null;
+        resumeAfterScrub = false;
+        userPaused = true;
+        vid.pause();
+        mediaState = '⏸ paused';
+        updateStatus();
+      } else if (timelineScrubbing) {
+        resumeAfterScrub = true;
+      } else if (requestPlay) {
+        userPaused = false;
+        requestPlayback();
+      }
+      return;
+    }
     const quantised = THREE.MathUtils.clamp(Math.round(Number(rate) * 4) / 4, 0, 2.5);
     selectedPlaybackRate = quantised;
     if (quantised > 0) lastNonzeroPlaybackRate = quantised;
@@ -2972,6 +3656,10 @@ async function main() {
     refreshSpeedControl();
 
     if (quantised === 0) {
+      if (ppvPlaybackTimer !== null) {
+        clearTimeout(ppvPlaybackTimer);
+        ppvPlaybackTimer = null;
+      }
       resumeAfterScrub = false;
       userPaused = true;
       vid.pause();
@@ -3000,12 +3688,13 @@ async function main() {
     renderDirty = true;
 
     if (selectedPlaybackRate === 0) setPlaybackRate(lastNonzeroPlaybackRate);
-    else if (vid.paused) requestPlayback();
+    else if (ppvMode ? userPaused : vid.paused) requestPlayback();
     updateStatus();
   }
 
   function updateCinematicView(now) {
-    if (!cinematicViewActive || selectedPlaybackRate === 0 || vid.paused || timelineScrubbing) {
+    if (!cinematicViewActive || selectedPlaybackRate === 0 ||
+        (ppvMode ? userPaused : vid.paused) || timelineScrubbing) {
       cinematicLastTime = now;
       return;
     }
@@ -3126,6 +3815,25 @@ async function main() {
     }
   }
 
+  function schedulePpvPseudoTime() {
+    if (!ppvMode || userPaused || timelineScrubbing || selectedPlaybackRate <= 0) return;
+    if (ppvPlaybackTimer !== null) clearTimeout(ppvPlaybackTimer);
+    ppvPlaybackTimer = window.setTimeout(() => {
+      ppvPlaybackTimer = null;
+      const nextFrame = currentTimelineFrame >= activeView.lastFrame
+        ? activeView.firstFrame
+        : currentTimelineFrame + 1;
+      void seekToGlobalFrame(nextFrame, true);
+    }, ppvDwellSeconds * 1000);
+  }
+
+  function adjustPpvDwell(direction) {
+    if (!ppvMode) return;
+    ppvDwellSeconds = Math.max(0.5, Math.round((ppvDwellSeconds + direction * 0.5) * 2) / 2);
+    refreshSpeedControl();
+    if (!userPaused && selectedPlaybackRate > 0) schedulePpvPseudoTime();
+  }
+
   async function seekToGlobalFrame(frameIndex, resumePlayback) {
     const generation = ++timelineSeekGeneration;
     const target = segmentForGlobalFrame(frameIndex);
@@ -3137,6 +3845,14 @@ async function main() {
     const previousSlot = activeSlot;
 
     try {
+      if (imageFrameMode) {
+        const texture = await loadPpvAtlasFrame(target.frame);
+        if (generation !== timelineSeekGeneration) return;
+        activeSlot.texture = texture;
+        texture.needsUpdate = true;
+        material.uniforms.uVolume.value = texture;
+        videoFrameDirty = true;
+      } else {
       let targetSlot = videoSlots.find(slot =>
         slot.segmentIndex === target.segmentIndex && slot.ready
       );
@@ -3152,11 +3868,26 @@ async function main() {
       }
       await seekVideoToFrame(targetSlot, target.frame - target.runtime.firstFrame);
       if (generation !== timelineSeekGeneration) return;
+      }
+      if (generation !== timelineSeekGeneration) return;
       frameSeekPending = false;
       setTimelineDisplay(target.frame);
       mediaState = '⏸ ready';
       scheduleFollowingSegment(previousSlot === activeSlot ? null : previousSlot);
-      if (resumePlayback && selectedPlaybackRate > 0) requestPlayback();
+      if (ppvMode) {
+        userPaused = !(resumePlayback && selectedPlaybackRate > 0);
+        if (!userPaused) {
+          mediaState = '▶ playing';
+          updateStatus();
+          schedulePpvPseudoTime();
+        } else {
+          if (ppvPlaybackTimer !== null) clearTimeout(ppvPlaybackTimer);
+          ppvPlaybackTimer = null;
+          vid.pause();
+          mediaState = selectedPlaybackRate === 0 ? '⏸ paused · 0×' : '⏸ paused';
+          updateStatus();
+        }
+      } else if (resumePlayback && selectedPlaybackRate > 0) requestPlayback();
       else {
         userPaused = true;
         vid.pause();
@@ -3203,7 +3934,7 @@ async function main() {
     void selectEvolutionView(viewMode.value);
   });
 
-  setTimelineDisplay(activeView.firstFrame);
+  setTimelineDisplay(viewState?.frame ?? activeView.firstFrame);
   refreshSpeedControl();
 
   function applyRuntime(runtime, slot) {
@@ -3211,7 +3942,7 @@ async function main() {
     activeSegmentIndex = slot.segmentIndex;
     activeSlot = slot;
     vid = slot.video;
-    vid.playbackRate = activeMediaRate();
+    if (!imageFrameMode) vid.playbackRate = activeMediaRate();
     const main = uniformLayout(runtime.mainAtlas);
     const helper = uniformLayout(runtime.helperAtlas);
     const uniforms = material.uniforms;
@@ -3255,9 +3986,9 @@ async function main() {
     activeRenderPixelBudget = activePerformanceState.renderPixelBudget;
     activeLinearSupersampling = activePerformanceState.linearSupersampling;
     actualQuality = activePerformanceState.actualQuality;
-    uniforms.uSamplesPerVoxel.value = actualQuality;
+    uniforms.uSamplesPerVoxel.value = effectiveRayQuality();
     resizeRenderer();
-    if (typeof vid.getVideoPlaybackQuality === 'function') {
+    if (!imageFrameMode && typeof vid.getVideoPlaybackQuality === 'function') {
       const playbackQuality = vid.getVideoPlaybackQuality();
       previousVideoFrames = playbackQuality.totalVideoFrames;
       previousDroppedFrames = playbackQuality.droppedVideoFrames;
@@ -3272,7 +4003,8 @@ async function main() {
     refreshSpeedControl();
     videoFrameDirty = true;
     renderDirty = true;
-    updateTimelineFromVideo();
+    if (imageFrameMode) setTimelineDisplay(currentTimelineFrame);
+    else updateTimelineFromVideo();
   }
 
   function rebuildSlotVideo(slot) {
@@ -3384,6 +4116,12 @@ async function main() {
   function requestPlayback() {
     if (selectedPlaybackRate === 0 || fatalError) return;
     userPaused = false;
+    if (ppvMode) {
+      mediaState = '▶ playing';
+      updateStatus();
+      schedulePpvPseudoTime();
+      return;
+    }
     vid.playbackRate = activeMediaRate();
     const promise = vid.play();
     if (!promise) return;
@@ -3415,16 +4153,22 @@ async function main() {
     setPlaybackRate(Number(playbackRateInput.value));
   });
   speedDownButton.addEventListener('click', () => {
-    setPlaybackRate(selectedPlaybackRate - 0.25);
+    if (ppvMode) adjustPpvDwell(-1);
+    else setPlaybackRate(selectedPlaybackRate - 0.25);
   });
   speedUpButton.addEventListener('click', () => {
-    setPlaybackRate(selectedPlaybackRate + 0.25);
+    if (ppvMode) adjustPpvDwell(1);
+    else setPlaybackRate(selectedPlaybackRate + 0.25);
   });
 
   function beginTimelineScrub() {
     if (timelineScrubbing) return;
     timelineScrubbing = true;
-    resumeAfterScrub = selectedPlaybackRate > 0 && !vid.paused && !userPaused;
+    resumeAfterScrub = selectedPlaybackRate > 0 && (ppvMode ? !userPaused : !vid.paused && !userPaused);
+    if (ppvPlaybackTimer !== null) {
+      clearTimeout(ppvPlaybackTimer);
+      ppvPlaybackTimer = null;
+    }
     vid.pause();
     mediaState = '⏸ scrubbing';
     updateStatus();
@@ -3443,13 +4187,65 @@ async function main() {
     void seekToGlobalFrame(targetFrame, shouldResume);
   }
 
+  function updatePpvThermalSettings(temperatureOverride = null, save = true) {
+    if (!ppvMode) return;
+    const temperature = temperatureOverride === null
+      ? Number(temperatureNumberInput.value)
+      : Number(temperatureOverride);
+    const molecularMass = Number(molecularMassInput.value);
+    if (!Number.isFinite(temperature) || temperature < 0 || temperature > 1e300 ||
+        !Number.isFinite(molecularMass) || molecularMass <= 0) return;
+    ppvTemperatureK = temperature;
+    ppvMolecularMassAmu = THREE.MathUtils.clamp(molecularMass, 0.01, 500);
+    temperatureInput.value = String(Math.min(ppvTemperatureK, 20));
+    temperatureNumberInput.value = String(ppvTemperatureK);
+    molecularMassInput.value = String(ppvMolecularMassAmu);
+    temperatureValue.value = `${formatScalar(ppvTemperatureK)} K`;
+    material.uniforms.uThermalSigmaChannels.value = Math.min(
+      thermalSigmaBins(ppvTemperatureK, ppvMolecularMassAmu, ppvMetadata.display_grid_bin_width_kms), 1e6,
+    );
+    material.uniforms.uSamplesPerVoxel.value = effectiveRayQuality();
+    drawPpvAxisTicks();
+    renderDirty = true;
+    if (save) saveViewerSettings();
+  }
+
+  if (ppvMode) {
+    temperatureValue.value = `${formatScalar(ppvTemperatureK)} K`;
+    temperatureInput.addEventListener('input', () => {
+      updatePpvThermalSettings(temperatureInput.value);
+    });
+    temperatureNumberInput.addEventListener('input', () => {
+      updatePpvThermalSettings(temperatureNumberInput.value);
+    });
+    temperatureNumberInput.addEventListener('change', () => updatePpvThermalSettings(temperatureNumberInput.value));
+    molecularMassInput.addEventListener('input', () => {
+      massPreset.value = 'custom';
+      updatePpvThermalSettings();
+    });
+    massPreset.addEventListener('change', () => {
+      if (massPreset.value !== 'custom') molecularMassInput.value = massPreset.value;
+      updatePpvThermalSettings();
+    });
+    systemicVelocityInput.addEventListener('input', () => {
+      const value = Number(systemicVelocityInput.value);
+      if (!Number.isFinite(value)) return;
+      ppvSystemicVelocityKms = value;
+      drawPpvAxisTicks();
+      saveViewerSettings();
+      renderDirty = true;
+    });
+    updatePpvThermalSettings(ppvTemperatureK, false);
+  }
+
   timelineInput.addEventListener('pointerdown', beginTimelineScrub);
   timelineInput.addEventListener('input', () => {
     beginTimelineScrub();
     // Preview the target label only. Streamlines remain attached to the
     // currently decoded density frame until the seek finishes.
     setTimelineDisplay(Number(timelineInput.value), false, false);
-    requestScrubPreview(Number(timelineInput.value));
+    if (imageFrameMode) void previewPpvFrame(Number(timelineInput.value));
+    else requestScrubPreview(Number(timelineInput.value));
   });
   timelineInput.addEventListener('change', commitTimelineScrub);
   window.addEventListener('pointerup', commitTimelineScrub);
@@ -3566,8 +4362,25 @@ async function main() {
 
   // Load the first segment only after the scene and handlers exist, then keep
   // the second decoder slot warm with the next segment.
-  await prepareSlot(videoSlots[0], 0);
+  if (imageFrameMode) {
+    const initialSlot = videoSlots[0];
+    initialSlot.runtime = runtimes[0];
+    initialSlot.segmentIndex = 0;
+    initialSlot.ready = true;
+    initialSlot.texture = await loadPpvAtlasFrame(currentTimelineFrame);
+  } else {
+    await prepareSlot(videoSlots[0], 0);
+  }
   applyRuntime(runtimes[0], videoSlots[0]);
+  if (viewState) {
+    camera.position.fromArray(viewState.position);
+    camera.up.fromArray(viewState.up);
+    controls.target.fromArray(viewState.target);
+    simulationGroup.quaternion.fromArray(viewState.rotation);
+    controls.update();
+    sceneTransformDirty = true;
+    drawPpvAxisTicks();
+  }
   mediaState = '⏸ ready';
   if (segmentedPlayback) nextSlotPromise = prepareSlot(videoSlots[1], 1);
   if (activeView.firstFrame > 0) {
@@ -3583,11 +4396,19 @@ async function main() {
         (target.matches('input, select, button, textarea') || target.isContentEditable)) return;
     if (event.code === 'Space') {
       event.preventDefault();
-      if (selectedPlaybackRate === 0 || vid.paused) {
+      if (selectedPlaybackRate === 0 || (ppvMode ? userPaused : vid.paused)) {
         setPlaybackRate(lastNonzeroPlaybackRate);
       } else {
         setPlaybackRate(0);
       }
+    } else if (ppvMode && !event.ctrlKey && !event.metaKey && !event.altKey &&
+               (event.key === '+' || event.key === '=' || event.code === 'NumpadAdd')) {
+      event.preventDefault();
+      adjustPpvDwell(1);
+    } else if (ppvMode && !event.ctrlKey && !event.metaKey && !event.altKey &&
+               (event.key === '-' || event.code === 'NumpadSubtract')) {
+      event.preventDefault();
+      adjustPpvDwell(-1);
     } else if (!event.ctrlKey && !event.metaKey && !event.altKey &&
                (event.key === '+' || event.key === '=' || event.code === 'NumpadAdd')) {
       event.preventDefault();
@@ -3619,6 +4440,7 @@ async function main() {
     } else if (event.code === 'KeyB') {
       canvasBoundsToggle.checked = !canvasBoundsToggle.checked;
       canvasOutline.visible = canvasBoundsToggle.checked;
+      ppvAxisGroup.visible = ppvMode && canvasBoundsToggle.checked;
       renderDirty = true;
       saveViewerSettings();
     } else if (event.code === 'KeyK' && !coreBoundsToggle.disabled) {
@@ -3672,9 +4494,9 @@ async function main() {
     const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
     const renderFps = 1000 / mean;
 
-    let droppedText = 'video drops n/a';
+    let droppedText = imageFrameMode ? 'PNG resolution frames' : 'video drops n/a';
     let recentDropRatio = 0;
-    if (typeof vid.getVideoPlaybackQuality === 'function') {
+    if (!imageFrameMode && typeof vid.getVideoPlaybackQuality === 'function') {
       const quality = vid.getVideoPlaybackQuality();
       const totalDelta = quality.totalVideoFrames - previousVideoFrames;
       const droppedDelta = quality.droppedVideoFrames - previousDroppedFrames;
@@ -3711,7 +4533,7 @@ async function main() {
       performanceState.recoveryWindows = 0;
     }
     performanceState.actualQuality = actualQuality;
-    material.uniforms.uSamplesPerVoxel.value = actualQuality;
+    material.uniforms.uSamplesPerVoxel.value = effectiveRayQuality();
 
     renderer.getDrawingBufferSize(drawingBuffer);
     const decodeWarning = hardwareDecodeRisk ? ' · outside common 8K decode envelope' : '';
@@ -3737,6 +4559,7 @@ async function main() {
       sceneTransformDirty = false;
       renderDirty = true;
     }
+    updatePpvAxisLabels();
     if (!hasVideoFrameCallback && vid.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && vid.currentTime !== lastVideoTime) {
       lastVideoTime = vid.currentTime;
       activeSlot.texture.needsUpdate = true;
@@ -3748,6 +4571,34 @@ async function main() {
     renderPresentation();
     updatePerformance(now);
   })(performance.now());
+  if (localFits) {
+    // The browser launcher owns the original File and compressed atlases.
+    // Export only the display state and the WebGL canvas from this frame.
+    window.ivrViewer = {
+      applySettings(settings) {
+        volumeColormap.value = settings.volumeColormap;
+        lastNamedDensityPreset = settings.lastNamedDensityPreset;
+        cachedCustomOpacityPoints = settings.customOpacityPoints;
+        cachedCustomDensityWindow = settings.customDensityWindow;
+        if (settings.opacityPreset === 'custom') restoreCustomOpacityCurve();
+        else applyDensityPreset(settings.opacityPreset);
+        canvasBoundsToggle.checked = settings.canvasBoundsVisible;
+        canvasBoundsToggle.dispatchEvent(new Event('change'));
+        systemicVelocityInput.value = String(settings.ppvSystemicVelocityKms);
+        systemicVelocityInput.dispatchEvent(new Event('input'));
+      },
+      snapshot: () => ({
+        settings: viewerSettingsSnapshot(), frame: currentTimelineFrame, dwell: ppvDwellSeconds,
+        position: camera.position.toArray(), up: camera.up.toArray(),
+        target: controls.target.toArray(), rotation: simulationGroup.quaternion.toArray(),
+      }),
+      capture: () => new Promise((resolve, reject) => {
+        renderPresentation();
+        renderer.domElement.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG capture failed.')));
+      }),
+    };
+    if (parent !== window) parent.postMessage('ivr-ready', '*');
+  }
 }
 
 main().catch(error => {
@@ -3756,6 +4607,7 @@ main().catch(error => {
     ? ' · pack with pack_standalone.py or use static web hosting'
     : '';
   status.textContent = `⚠ ${error.message}${fileHint}`;
+  if (embeddedBundle?.localFits && parent !== window) parent.postMessage('ivr-error', '*');
 });
 </script>
 </body>

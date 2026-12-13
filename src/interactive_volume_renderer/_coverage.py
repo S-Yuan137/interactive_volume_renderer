@@ -14,11 +14,12 @@ from . import _lines as ms
 
 def component_candidates(core, config):
     """Per-object quantile; never replace a missing mask by background voxels."""
-    density = np.asarray(core._data)
-    valid = np.asarray(core.masks[config.threshold], bool) & np.isfinite(density)
-    for name in ("Bx", "By", "Bz"):
-        valid &= np.isfinite(core._extra_data[name])
-    magnitude2 = sum(np.square(core._extra_data[name]) for name in ("Bx", "By", "Bz"))
+    density = np.asarray(core.rho)
+    valid = np.asarray(core.mask, bool) & np.isfinite(density)
+    magnetic = ms._as_vector_field(core, ("Bx", "By", "Bz"))
+    for field in magnetic:
+        valid &= np.isfinite(field)
+    magnitude2 = sum(np.square(field) for field in magnetic)
     valid &= magnitude2 > config.minimum_field_magnitude**2
     indices = np.flatnonzero(valid)
     if len(indices) > config.seed_candidate_limit:

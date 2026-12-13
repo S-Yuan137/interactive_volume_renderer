@@ -11,7 +11,7 @@ Three consecutive real `corefinder.core_finder.CoreCube` pickles from the `7028-
 | 85 | `(267, 144, 288)` | `(36, 60, 48)` | 12.616959 |
 
 ```bash
-python -m pip install '.[corefinder]'
+python -m pip install .
 ivr bake --corefinder examples/corefinder/*.pickle.gz --output core-bundle
 ivr pack core-bundle --output core-standalone.html
 ```

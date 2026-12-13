@@ -22,6 +22,7 @@ _REQUIRED_ASSETS = {
     4: ("video", "transfer", "preintegrated_transfer"),
     5: ("video", "transfer", "preintegrated_transfer", "indirection"),
     6: ("transfer", "preintegrated_transfer"),
+    7: ("transfer", "preintegrated_transfer"),
 }
 _PINNED_THREE_RELEASE = "r165"
 _PINNED_RESOURCES = {
@@ -119,7 +120,7 @@ def _bundle_asset_paths(config: dict[str, Any]) -> dict[str, str]:
     schema_version = config.get("schema_version")
     if schema_version not in _REQUIRED_ASSETS:
         raise ValueError(
-            f"unsupported schema {schema_version!r}; expected 3, 4, 5, or 6"
+            f"unsupported schema {schema_version!r}; expected 3, 4, 5, 6, or 7"
         )
 
     paths: dict[str, str] = {}
@@ -140,6 +141,14 @@ def _bundle_asset_paths(config: dict[str, Any]) -> dict[str, str]:
                     f"{context} field {field!r} must be a non-empty string"
                 )
             paths.setdefault(relative, f"{context} {field}")
+        if schema == 7:
+            frame_images = source.get("frame_images")
+            if not isinstance(frame_images, list) or not frame_images:
+                raise ValueError(f"{context} schema 7 requires non-empty frame_images")
+            for index, relative in enumerate(frame_images):
+                if not isinstance(relative, str) or not relative:
+                    raise ValueError(f"{context} frame_images[{index}] must be a non-empty path")
+                paths.setdefault(relative, f"{context} frame_images[{index}]")
 
     add_assets(config, schema_version, "config")
     streamlines = config.get("streamlines")
@@ -182,22 +191,33 @@ def _bundle_asset_paths(config: dict[str, Any]) -> dict[str, str]:
     return paths
 
 
-def build_standalone_html(
-    *,
-    index_path: Path,
-    config_path: Path,
-    maximum_embed_bytes: int,
-    javascript_modules: Mapping[str, bytes] | None = None,
-    javascript_license: str | None = None,
-) -> tuple[str, dict[str, Any]]:
-    """Return packed HTML and a small build report without writing output."""
+def _script_json(value: Any) -> str:
+    """Encode data safely inside a script tag, including user-controlled labels."""
+    return (
+        json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        .replace("<", "\\u003c")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
 
-    if maximum_embed_bytes <= 0:
-        raise ValueError("maximum_embed_bytes must be positive")
+
+def _viewer_template(
+    index_path: Path,
+    javascript_modules: Mapping[str, bytes] | None,
+    javascript_license: str | None,
+) -> tuple[str, int, int]:
+    """Prepare one viewer for either a bundled volume or a browser bake."""
     index_html = index_path.read_text(encoding="utf-8")
     favicon = index_path.parent / "favicon.svg"
     favicon_bytes = favicon.stat().st_size if favicon.is_file() and 'href="favicon.svg"' in index_html else 0
     index_html = index_html.replace('href="favicon.svg"', f'href="{_data_url(favicon) if favicon_bytes else "data:,"}"')
+    language_marker = '<script src="language.js"></script>'
+    if language_marker in index_html:
+        language_path = index_path.parent / "language.js"
+        language_source = language_path.read_text(encoding="utf-8")
+        if "</script" in language_source.lower():
+            raise ValueError("language.js cannot contain a closing script tag when packed")
+        index_html = index_html.replace(language_marker, f"<script>\n{language_source}\n</script>", 1)
     if _EMBED_MARKER in index_html:
         raise ValueError(f"{index_path} already contains an embedded bundle")
     if _MODULE_MARKER not in index_html:
@@ -211,6 +231,74 @@ def build_standalone_html(
     if javascript_modules is not None and javascript_license is not None:
         javascript_bytes = sum(len(payload) for payload in javascript_modules.values())
         javascript_bytes += len(javascript_license.encode("utf-8"))
+        index_html = _embed_javascript_importmap(
+            index_html, modules=javascript_modules, license_text=javascript_license,
+        )
+    return index_html, favicon_bytes, javascript_bytes
+
+
+def fits_viewer_html(
+    web: Path, modules: Mapping[str, bytes], license_text: str, work: Path,
+    *, example_fits: Path | None = None, example_settings: Path | None = None,
+) -> str:
+    """Package the browser FITS application."""
+    from ._bake import _write_preintegrated_transfer_function, _write_transfer_function
+
+    viewer, _, _ = _viewer_template(web / "index.html", modules, license_text)
+    before, after = viewer.split(_MODULE_MARKER, 1)
+    # These schema-7 lookup tables are independent of the input cube.
+    transfer = work / "transfer.png"
+    integrated = work / "transfer_preintegrated.png"
+    rgba = _write_transfer_function(transfer, "turbo", "linear")
+    _write_preintegrated_transfer_function(integrated, rgba, 32)
+    source = web / "fits"
+    resources = {
+        "before": before,
+        "after": _MODULE_MARKER + after,
+        "assets": {path.name: _data_url(path) for path in (transfer, integrated)},
+        "worker": "\n".join((source / name).read_text(encoding="utf-8")
+                            for name in ("reader.js", "spectral.js", "worker.js")),
+    }
+    if example_fits is not None:
+        fits_bytes = example_fits.read_bytes()
+        if not fits_bytes.startswith(b"SIMPLE  ="):
+            raise ValueError("the browser example must be an uncompressed FITS file")
+        example = {
+            "name": example_fits.name,
+            "data": base64.b64encode(fits_bytes).decode("ascii"),
+        }
+        if example_settings is not None:
+            export = json.loads(example_settings.read_text(encoding="utf-8"))
+            if (
+                not isinstance(export, dict) or export.get("format") != "interactive-mhd-viewer-settings"
+                or export.get("version") != 1 or not isinstance(export.get("settings"), dict)
+            ):
+                raise ValueError("example_settings must be a viewer settings export (version 1)")
+            example["settings"] = export["settings"]
+        resources["example"] = example
+    app = (source / "viewer.html").read_text(encoding="utf-8")
+    app = app.replace('href="../favicon.svg"', f'href="{_data_url(web / "favicon.svg")}"')
+    marker = "<!-- ivr-fits-resources -->"
+    if app.count(marker) != 1:
+        raise ValueError("missing or duplicated FITS viewer resource marker")
+    return app.replace(marker, _script_json(resources))
+
+
+def build_standalone_html(
+    *,
+    index_path: Path,
+    config_path: Path,
+    maximum_embed_bytes: int,
+    javascript_modules: Mapping[str, bytes] | None = None,
+    javascript_license: str | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Return packed HTML and a small build report without writing output."""
+
+    if maximum_embed_bytes <= 0:
+        raise ValueError("maximum_embed_bytes must be positive")
+    index_html, favicon_bytes, javascript_bytes = _viewer_template(
+        index_path, javascript_modules, javascript_license,
+    )
 
     config = json.loads(config_path.read_text(encoding="utf-8"))
     if not isinstance(config, dict):
@@ -242,21 +330,7 @@ def build_standalone_html(
     for relative in asset_sizes:
         assets[relative] = _data_url((config_path.parent / relative).resolve())
 
-    if javascript_modules is not None and javascript_license is not None:
-        index_html = _embed_javascript_importmap(
-            index_html,
-            modules=javascript_modules,
-            license_text=javascript_license,
-        )
-
-    bundle = {"config": config, "assets": assets}
-    # Prevent user-controlled labels or paths from terminating the script tag.
-    bundle_json = json.dumps(bundle, ensure_ascii=False, separators=(",", ":"))
-    bundle_json = (
-        bundle_json.replace("<", "\\u003c")
-        .replace("\u2028", "\\u2028")
-        .replace("\u2029", "\\u2029")
-    )
+    bundle_json = _script_json({"config": config, "assets": assets})
     injection = (
         f"{_EMBED_MARKER}\n"
         "<script>\n"

@@ -17,6 +17,8 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+WEB = Path(__file__).parent / "web"
+
 
 _RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)\Z")
 
@@ -32,7 +34,7 @@ class VolumeRequestHandler(SimpleHTTPRequestHandler):
         viewer_path: Path | None = None,
         **kwargs,
     ) -> None:  # type: ignore[no-untyped-def]
-        self.viewer_path = viewer_path
+        self.viewer_path = Path(viewer_path) if viewer_path is not None else WEB / "index.html"
         super().__init__(*args, **kwargs)
 
     def end_headers(self) -> None:
@@ -71,7 +73,7 @@ class VolumeRequestHandler(SimpleHTTPRequestHandler):
     def send_head(self):  # type: ignore[no-untyped-def]
         self._range_remaining: int | None = None
         request_path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
-        if self.viewer_path is not None and request_path in {
+        if request_path in {
             "/",
             "/index.html",
             "/index.htm",
@@ -79,6 +81,11 @@ class VolumeRequestHandler(SimpleHTTPRequestHandler):
             path = str(self.viewer_path)
         else:
             path = self.translate_path(self.path)
+            if not os.path.isfile(path):
+                viewer_root = self.viewer_path.parent.resolve()
+                viewer_asset = (viewer_root / request_path.lstrip("/\\")).resolve()
+                if viewer_asset.is_relative_to(viewer_root) and viewer_asset.is_file():
+                    path = str(viewer_asset)
 
         if os.path.isdir(path):
             parts = urllib.parse.urlsplit(self.path)

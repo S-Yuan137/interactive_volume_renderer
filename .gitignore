@@ -1,9 +1,21 @@
+# Python and local tooling
 __pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 *.py[cod]
 *.egg-info/
 .venv/
 build/
 dist/
+.coverage
+.coverage.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local input data. Keep only the documented regression fixtures.
 *.npz
 *.npy
 *.pickle
@@ -11,7 +23,35 @@ dist/
 *.pickle.gz
 *.pkl.gz
 !examples/corefinder/*.pickle.gz
+*.[Ff][Ii][Tt][Ss]
+*.[Ff][Ii][Tt]
+*.[Ff][Tt][Ss]
+*.[Ff][Ii][Tt][Ss].gz
+*.[Ff][Ii][Tt].gz
+*.[Ff][Tt][Ss].gz
+!examples/14326812_U.fits
+/demo-input/
+
+# IVR intermediate caches, bundles and local smoke tests
+/.ivr-*/
+/test-*/
+/test-*.html
+/bundle/
+/*-bundle/
+/*-ppv/
+volume_config.json
+streamlines.json
+transfer.png
+transfer_preintegrated.png
+brick_indirection.png
+**/frames/frame-*.png
 *.webm
-bundle/
-demo-input/
-standalone.html
+
+# Distributable HTML and user exports
+/fits-viewer.html
+/standalone.html
+/*-standalone.html
+/*-ppv.html
+/*-ppv.png
+/interactive-mhd-viewer-*.json
+/interactive-fits-viewer-*.json

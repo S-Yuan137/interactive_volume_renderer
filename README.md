@@ -11,15 +11,34 @@
 | Feature | 特点 |
 | --- | --- |
 | **Interactive 3D and time playback.** Rotate and zoom freely, scrub through snapshots, and inspect magnetic field lines alongside the density. | **交互式三维与时间演化。** 自由旋转、缩放和拖动时间轴，同步查看密度与磁感线。 |
+| **PPV cube rendering.** View observed FITS/NPZ or MHD-derived cubes, scrub through convolved spectral-resolution nodes, and apply interactive thermal broadening to MHD data. | **PPV 数据立方体。** 查看观测 FITS/NPZ 或 MHD 转换数据，浏览卷积后的光谱分辨率节点，并对 MHD 数据调节热展宽。 |
+| **English and Chinese UI.** Switch languages in the viewer, with the preference shared with the VolVis gallery. | **中英文界面。** 查看器可切换语言，并与 VolVis gallery 共用语言偏好。 |
 | **Real-time opacity editing.** Drag the density–opacity curve and change colormaps in the browser. Changes appear immediately without rebaking. | **实时自定义不透明度。** 在浏览器拖动密度–不透明度曲线，实时查看效果，也可随时切换色图，无需重新烘焙。 |
 | **Bake once for faster browsing.** Precompute volume atlases, lookup textures and magnetic streamlines. The browser streams the WebM and renders the volume from your chosen viewpoint. Sparse bricks reduce atlas size for sparsely occupied volumes. | **预烘焙减少浏览端开销。** 提前生成体数据图集、查找纹理和磁感线。浏览器流式解码 WebM，并按当前视角渲染。稀疏砖块可缩小低占据率数据的图集。 |
 | **Portable and easy to share.** Host the bundle on a static site or pack the viewer and data into one HTML file that opens offline. | **便携易分享。** 可部署到静态网站，也可把查看器和数据打包成一个 HTML 文件，离线打开。 |
 
 ## English
 
-Turn a time series of MHD subcubes into a browser viewer with interactive density rendering and magnetic streamlines. Supply native-size NumPy subcubes or CoreFinder `CoreCube` pickles. The pipeline aligns them in a common XYZ canvas, computes field lines, and writes a VP9 WebM scalar atlas, PNG lookup textures, JSON metadata, and a WebGL 2 viewer. The viewer supports playback, timeline scrubbing, camera controls, editable opacity, and density and magnetic colormaps.
+### Open a local FITS cube
+
+[Try the observed ¹²CO(1–0) example or open your own FITS in VolVis](https://s-yuan137.github.io/volvis/PPV.html).
+
+Double-click **`fits-viewer.html`** in a recent desktop browser. Drop in `examples/14326812_U.fits` or choose your own observation. A background worker prepares the resolution nodes locally. Inspect the 3D volume, save a PNG or export the interactive observation as one offline HTML file. The observer needs no Python installation or server.
+
+To build the reusable viewer from a checkout, run the following once. You can distribute the resulting file directly or serve it on a static site. See [FITS support and limits](docs/guide.md#browser-fits-viewer).
+
+```bash
+python -m pip install -e .
+python -m interactive_volume_renderer fits-viewer
+```
+
+### MHD and PPV bundles
+
+Turn a time series of MHD subcubes into a data bundle for the interactive browser viewer. Supply native-size NumPy subcubes or CoreFinder `CoreCube` pickles. The pipeline aligns them in a common XYZ canvas, computes field lines, and writes a VP9 WebM scalar atlas, PNG lookup textures, JSON metadata, and a streamline sidecar. The installed static viewer supports playback, timeline scrubbing, camera controls, editable opacity, and density and magnetic colormaps. Point a gallery-hosted viewer at a bundle with `?bundle=URL`.
 
 The source code is in this repository. The live examples are maintained separately in the [volvis gallery repository](https://github.com/S-Yuan137/volvis).
+
+Single-snapshot PPV bundles can be created from observed FITS/NPZ cubes or from MHD `rho` and `vz` arrays. Observed cubes keep their FITS velocity sampling and only degrade spectral resolution by convolution and rebinning. MHD input has no built-in velocity-bin width, so the conversion command chooses it explicitly. See the [PPV input contract](docs/guide.md#ppv-cubes) for velocity-axis metadata and commands.
 
 ### Quick start
 
@@ -32,7 +51,7 @@ ivr bake --numpy demo-input/series.json --output bundle
 ivr serve bundle
 ```
 
-Open `http://127.0.0.1:8000/` in a browser with WebGL 2 and VP9 playback. The bundle includes Three.js and can be hosted by a static server with HTTP Range support. To make a single HTML file that opens offline, run this in another terminal:
+Open `http://127.0.0.1:8000/` in a browser with WebGL 2 and VP9 playback. The bundle contains data only. The installed viewer and Three.js are served separately, and a gallery-hosted viewer can load a bundle through `?bundle=URL`. To make a single HTML file that opens offline, run this in another terminal:
 
 ```bash
 ivr pack bundle --output standalone.html
@@ -41,7 +60,7 @@ ivr pack bundle --output standalone.html
 The repository includes three consecutive real CoreFinder pickles from one evolution track for testing:
 
 ```bash
-python -m pip install '.[corefinder]'
+python -m pip install .
 ivr bake --corefinder examples/corefinder/*.pickle.gz --threshold -2 --output core-bundle
 ```
 
@@ -49,7 +68,24 @@ For your own data, prepare the subcubes, mask, vector fields and metadata before
 
 ## 中文
 
-把 MHD 子块的时间序列生成可在浏览器交互查看的体积渲染和磁感线。输入是原始大小的 NumPy 子块或 CoreFinder `CoreCube` pickle。程序把它们对齐到统一的 XYZ 画布，积分磁感线，生成 VP9 WebM 标量图集、PNG 查找纹理、JSON 元数据和 WebGL 2 查看器。前端支持播放、逐帧拖动、视角控制、自定义不透明度，以及密度和磁场色图。
+### 直接打开本地 FITS
+
+[在 VolVis 查看 ¹²CO(1–0) 观测示例或打开自己的 FITS](https://s-yuan137.github.io/volvis/PPV.html)。
+
+双击 **`fits-viewer.html`**，拖入 `examples/14326812_U.fits` 或自己的观测文件。浏览器在本机后台烘焙分辨率节点，完成后可旋转体数据、编辑不透明度，保存 PNG 或导出含全部节点的离线交互 HTML。观测者无需安装 Python 或启动服务。
+
+从源码构建时，在仓库根目录执行一次以下命令。生成的文件可以单独分发，也可以放在静态网站上。详见[支持范围和限制](docs/guide.md#浏览器-fits-查看器)。
+
+```bash
+python -m pip install -e .
+python -m interactive_volume_renderer fits-viewer
+```
+
+### MHD 和 PPV 数据包
+
+把 MHD 子块时间序列生成供交互式浏览器查看器加载的数据 bundle。输入是原始大小的 NumPy 子块或 CoreFinder `CoreCube` pickle。程序把数据对齐到统一 XYZ 画布，积分磁感线，生成 VP9 WebM 标量图集、PNG 查找纹理、JSON 元数据和流线侧车。已安装的静态查看器支持播放、逐帧拖动、视角控制、自定义不透明度，以及密度和磁场色图。Gallery 中的查看器可用 `?bundle=URL` 指向 bundle。
+
+单帧 PPV 也可从观测强度 cube 或 MHD 的 `rho`、`vz` 转换生成，支持速度分箱与交互热展宽。详见[PPV 输入约定](docs/guide.md#ppv-数据立方体)。
 
 本仓库维护实现代码。在线示例由独立的 [volvis 展示仓库](https://github.com/S-Yuan137/volvis)维护。
 
@@ -64,7 +100,7 @@ ivr bake --numpy demo-input/series.json --output bundle
 ivr serve bundle
 ```
 
-在支持 WebGL 2 和 VP9 的浏览器打开 `http://127.0.0.1:8000/`。产物已包含 Three.js，可部署到支持 HTTP Range 的静态服务器。如需双击即可离线打开的单文件，在另一终端运行：
+在支持 WebGL 2 和 VP9 的浏览器打开 `http://127.0.0.1:8000/`。Bundle 只包含数据，查看器和 Three.js 由安装包单独提供。Gallery 中的查看器可用 `?bundle=URL` 加载 bundle。如需双击即可离线打开的单文件，在另一终端运行：
 
 ```bash
 ivr pack bundle --output standalone.html
@@ -73,7 +109,7 @@ ivr pack bundle --output standalone.html
 仓库附带同一条演化轨迹的三个连续真实 CoreFinder pickle，可直接测试：
 
 ```bash
-python -m pip install '.[corefinder]'
+python -m pip install .
 ivr bake --corefinder examples/corefinder/*.pickle.gz --threshold -2 --output core-bundle
 ```
 

@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>FITS Volume Viewer · IVR</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<style>
+  :root { color-scheme: dark; --line:#293540; --dim:#a1b0c1; --sky:#82e0d6; }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; background:#080d15; color:#edf3fb; font:15px/1.5 system-ui,sans-serif }
+  button,input { font:inherit; color:inherit; padding:8px 15px; border-radius:7px; background:#182431; border:1px solid #344351 }
+  button { cursor:pointer; font-weight:550; transition:background .15s }
+  button:hover { background:#243646 }
+  button:disabled { opacity:.6; cursor:wait }
+  :focus-visible { outline:2px solid var(--sky); outline-offset:3px }
+  header { display:flex; align-items:center; border-bottom:1px solid var(--line); gap:12px; padding:12px 4vw; min-height:64px }
+  header strong { font-size:16px; font-weight:600; letter-spacing:-.3px }
+  header button { font-size:13px; padding:6px 12px }
+  .mono,output { font:13px/1.55 ui-monospace,Consolas,monospace; color:var(--dim) }
+  #language { margin-left:auto }
+  main { display:grid; place-content:center; min-height:calc(100svh - 66px); padding:36px 6vw 10vh;
+         background:radial-gradient(ellipse at 30% 42%,#12263590,transparent 60%) }
+  article { display:grid; grid-template-columns:1fr 1fr; width:min(920px,88vw); align-items:center; gap:7% }
+  .intro svg { width:min(255px,80%); display:block; margin:0 auto 26px }
+  h1 { font-weight:550; font-size:clamp(28px,3.1vw,42px); letter-spacing:-1.4px; line-height:1.15; margin:0 0 14px }
+  p { margin:0; color:var(--dim) }
+  section { background:#111a26; border-radius:15px; padding:24px; box-shadow:0 16px 60px #0003; border:1px solid var(--line) }
+  #drop { display:grid; justify-items:center; text-align:center; gap:12px; border:1px dashed #486574; border-radius:10px;
+          padding:34px 12px; background:#0d1621 }
+  body.drag #drop { border-color:var(--sky); background:#102a30 }
+  #drop strong { font-size:18px; font-weight:550 }
+  #drop button { font-size:15px; background:var(--sky); color:#082321; padding:10px 26px; border:none }
+  #drop button:hover { background:#aaf1e6 }
+  #drop p,small { font-size:13px; color:var(--dim) }
+  #sample { margin-top:20px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px }
+  #sample span { color:var(--dim); font-size:13px }
+  #producer { margin-top:16px; font-size:13px }
+  #producer a { color:var(--sky); text-underline-offset:3px }
+  label { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:22px; font-size:14px }
+  input { width:104px; padding:6px 9px; font:14px ui-monospace,monospace }
+  small { display:block; margin-top:10px }
+  #busy { text-align:left; padding:10px 2px }
+  #busy div { display:flex; gap:8px; justify-content:space-between; align-items:center }
+  #busy p,#error,#name { overflow-wrap:anywhere }
+  #busy p { margin-bottom:20px }
+  progress { width:100%; height:12px; accent-color:var(--sky); margin:15px 0 24px }
+  #error { color:#ffb7a9; margin-top:16px }
+  #error:empty { display:none }
+  body.preview { height:100dvh; display:flex; flex-direction:column; overflow:hidden }
+  .preview header { padding:8px 16px; min-height:48px; background:#0e1520; gap:8px }
+  #name { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin:0 10px }
+  #htmlExport { color:var(--sky) }
+  iframe { border:0; width:100%; flex:1; min-height:0 }
+  iframe.loading { position:fixed; inset:48px 0 0; height:calc(100% - 48px); visibility:hidden }
+  #notice { color:#ffb7a9; font-size:13px; text-align:center }
+  @media(max-width:790px) {
+    article { grid-template-columns:1fr; width:min(460px,90vw); gap:24px }
+    .intro svg { display:none }
+    .preview header strong,.preview header svg,#name { display:none }
+    .preview header { justify-content:space-between; padding:8px }
+    .preview header button { padding:6px 9px }
+  }
+</style>
+</head>
+<body>
+<header>
+  <svg width="27" height="28" viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke-width="1.6" stroke="#82e0d6" stroke-linejoin="round">
+    <path d="M2 8 14 2 26 8 14 14Z M2 14 14 20 26 14 M2 20 14 26 26 20"/>
+  </svg>
+  <strong>IVR / FITS</strong>
+  <button id="language">中文</button>
+  <span class="mono" id="name" hidden></span>
+  <button id="open" data-zh="打开另一个" hidden>Open another</button>
+  <button id="pngExport" data-zh="保存 PNG" hidden>Save PNG</button>
+  <button id="htmlExport" data-zh="导出离线 HTML" hidden>Export offline HTML</button>
+</header>
+<div role="alert" id="notice"></div>
+<main id="launch">
+  <article>
+    <div class="intro">
+      <svg viewBox="0 0 275 225" aria-hidden="true" fill="none" stroke-linejoin="round">
+        <defs>
+          <linearGradient id="plate" x2=".8" y2="1">
+            <stop stop-color="#337a92" stop-opacity=".09"/><stop offset="1" stop-color="#43c6ac" stop-opacity=".19"/>
+          </linearGradient>
+          <path id="slice" d="M26 55 131 9 237 55 132 102Z" fill="url(#plate)" />
+          <g id="cloud" stroke-width="1.4">
+            <path d="M54 56Q69 42 101 43C120 45 124 23 166 38S209 58 180 62 144 92 121 75 42 67 54 56Z"/>
+            <path d="M69 55C84 46 103 58 130 42S185 48 185 53 148 59 141 68 114 61 98 61 66 61 69 55Z"/>
+            <path d="M99 55C124 59 136 40 157 49S133 65 99 55Z"/>
+          </g>
+        </defs>
+        <g stroke="#567f99" stroke-dasharray="3 4"><path d="M26 55v96M131 9v96M237 55v96M132 102v96"/></g>
+        <g stroke="#4f899b">
+          <use href="#slice" y="96"/><use href="#slice" y="72"/>
+          <use href="#cloud" transform="translate(45,91) scale(.65)" stroke="#74bada"/>
+          <use href="#slice" y="48"/><use href="#cloud" y="48" stroke="#ffcc87"/>
+          <use href="#slice" y="24"/><use href="#cloud" transform="translate(38,40) scale(.72)" stroke="#82e0d6"/>
+          <use href="#slice" stroke="#82e0d6"/>
+        </g>
+        <path stroke="#ffcc87" d="M247 55v96m-3 0h6m-6-24h6m-6-24h6m-6-24h6m-6-24h6"/>
+        <g fill="#8eb1cb" font-family="monospace" font-size="14">
+          <text x="63" y="192">X</text><text x="192" y="192">Y</text><text x="257" y="108" fill="#ffcc87">V</text>
+        </g>
+      </svg>
+      <h1 data-zh="FITS 体积查看器">FITS Volume Viewer</h1>
+      <p data-zh="在三维空间中查看谱线，切换速度分辨率，编辑不透明度曲线。所有计算在本机浏览器完成，文件不会上传。">Explore spectral lines in 3D, step through velocity resolutions and edit opacity. Your browser processes the file locally. Nothing is uploaded.</p>
+    </div>
+    <section>
+      <div id="choose">
+        <div id="drop">
+          <strong data-zh="把 FITS 数据立方体拖到这里">Drop a FITS cube here</strong>
+          <p data-zh="未压缩图像 · 线性速度轴或频率轴">Uncompressed image · linear velocity or frequency</p>
+          <button id="browse" data-zh="选择本地文件">Choose local file</button>
+          <input id="file" type="file" accept=".fits,.fit,.fts" hidden>
+        </div>
+        <label><span data-zh="仪器谱线 FWHM（km/s）">Instrument FWHM (km/s)</span>
+          <input id="fwhm" type="number" step="any" min="0" placeholder="Auto">
+        </label>
+        <small data-zh="可选。留空时以原生采样间距作为最小分箱宽度。">Optional. Leave blank to use the native sampling interval as the minimum bin width.</small>
+        <div id="sample" hidden>
+          <button id="example" data-zh="查看示例">View example</button>
+          <span id="exampleName"></span>
+        </div>
+        <p id="producer">
+          <span data-zh="烘焙使用你设备上的算力和内存，导出文件保存到本机。大型数据可用 IVR 预渲染并打包，获得更多处理参数。">Baking uses your device’s compute and memory. Exports use local storage space. For large cubes, bake and package with IVR for more processing controls.</span>
+          <a href="https://github.com/S-Yuan137/interactive_volume_renderer#english" target="_blank" rel="noopener noreferrer" data-zh="IVR 使用说明">IVR guide</a>
+        </p>
+      </div>
+      <div id="busy" hidden>
+        <p class="mono" id="filename"></p>
+        <div><strong id="task" aria-live="polite"></strong><output id="percent"></output></div>
+        <progress id="bar" max="100" value="0" aria-labelledby="task"></progress>
+        <button id="cancel" data-zh="取消">Cancel</button>
+      </div>
+      <p id="error" role="alert"></p>
+    </section>
+  </article>
+</main>
+<script type="application/json" id="resources"><!-- ivr-fits-resources --></script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const app = JSON.parse(byId('resources').textContent);
+byId('resources').remove();
+const workerURL = URL.createObjectURL(new Blob([app.worker], {type: 'text/javascript'}));
+let worker, stage, current, progress;
+let zh = navigator.language.startsWith('zh');
+try { zh = (localStorage.getItem('volvis.language') || (zh ? 'zh' : 'en')) === 'zh'; } catch {}
+const t = (en, cn) => zh ? cn : en;
+const actions = ['open', 'htmlExport', 'pngExport'];
+const textElements = [...document.querySelectorAll('[data-zh]')].map(el => [el, el.textContent]);
+
+function localize() {
+  document.documentElement.lang = t('en', 'zh-CN');
+  byId('language').textContent = t('中文', 'English');
+  byId('fwhm').placeholder = t('Auto', '自动');
+  for (const [el, en] of textElements) el.textContent = t(en, el.dataset.zh);
+  if (progress) displayProgress(progress);
+}
+byId('language').onclick = () => {
+  zh = !zh;
+  try { localStorage.setItem('volvis.language', t('en', 'zh')); } catch {}
+  localize();
+};
+localize();
+
+function displayProgress(data) {
+  progress = data;
+  const percent = Math.round(data.fraction * 100);
+  byId('bar').value = percent;
+  byId('percent').textContent = percent + '%';
+  byId('task').textContent = data.stage === 'reading' ? t('Reading FITS', '读取 FITS')
+    : data.stage === 'baking' ? t('Baking ', '烘焙 ') + data.index + '/' + data.total + ' · ' + data.count + t(' bins', ' 个分箱')
+    : t('Rendering volume', '渲染体数据');
+}
+
+function reset(message = '') {
+  worker?.terminate();
+  worker = null;
+  stage?.remove();
+  stage = null;
+  for (const url of current?.urls || []) URL.revokeObjectURL(url);
+  current = progress = null;
+  byId('error').textContent = message;
+  byId('name').hidden = true;
+  byId('notice').textContent = '';
+  byId('file').value = '';
+  document.body.className = '';
+  byId('choose').hidden = byId('launch').hidden = byId('language').hidden = false;
+  byId('busy').hidden = true;
+  for (const id of actions) byId(id).hidden = true;
+}
+
+function viewerHTML(config, frames, {viewState, exampleSettings} = {}) {
+  const assets = {...app.assets};
+  config.frame_images.forEach((path, i) => { assets[path] = frames[i]; });
+  const json = JSON.stringify({config, assets, localFits:true, viewState, exampleSettings})
+    .replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return app.before + '<script>window.__VOLUME_BUNDLE__=' + json + ';<\/script>' + app.after;
+}
+
+function preview(data, file, exampleSettings) {
+  worker.terminate();
+  worker = null;
+  const urls = data.images.map(image => URL.createObjectURL(image));
+  current = {config:data.config, images:data.images, urls, stem:file.name.replace(/\.(fits?|fts)$/i, '')};
+  byId('name').textContent = file.name + '  ·  ' + data.config.dimensions.join(' × ');
+  stage = document.createElement('iframe');
+  stage.id = 'stage';
+  stage.title = 'FITS · PPV';
+  stage.className = 'loading';
+  stage.allowFullscreen = true;
+  stage.srcdoc = viewerHTML(data.config, urls, {exampleSettings});
+  stage.onload = () => {
+    const status = stage?.contentDocument?.getElementById('status')?.textContent;
+    if (status?.startsWith('⚠')) reset(status);
+  };
+  document.body.append(stage);
+}
+
+window.addEventListener('message', event => {
+  if (!stage || event.source !== stage.contentWindow) return;
+  const doc = stage.contentDocument;
+  if (event.data === 'ivr-error') return reset(doc.getElementById('status').textContent);
+  if (event.data !== 'ivr-ready' || !stage.contentWindow.ivrViewer) return;
+  progress = null;
+  document.body.className = 'preview';
+  byId('name').hidden = false;
+  byId('launch').hidden = byId('language').hidden = true;
+  for (const id of actions) byId(id).hidden = false;
+  stage.className = '';
+  stage.focus();
+  const syncLanguage = () => {
+    zh = doc.documentElement.lang.startsWith('zh');
+    localize();
+  };
+  if (zh !== doc.documentElement.lang.startsWith('zh')) doc.getElementById('languageToggle').click();
+  stage.contentWindow.addEventListener('volvis-languagechange', syncLanguage);
+});
+
+function start(file, example = null) {
+  if (!file || worker || stage) return;
+  const input = byId('fwhm');
+  const fwhm = example || input.value === '' ? null : input.valueAsNumber;
+  if (!example && (!input.validity.valid || (fwhm !== null && !(fwhm > 0)))) {
+    return reset(t('Enter a positive FWHM or leave it blank.', '请填写正数 FWHM 或留空。'));
+  }
+  byId('choose').hidden = true;
+  byId('busy').hidden = false;
+  byId('filename').textContent = file.name;
+  byId('error').textContent = '';
+  displayProgress({stage:'reading', fraction:0});
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl || !window.OffscreenCanvas) throw new Error(t('WebGL 2 and OffscreenCanvas are required.', '需要 WebGL 2 和 OffscreenCanvas。'));
+    const textureLimit = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    const job = worker = new Worker(workerURL);
+    job.onerror = event => { if (job === worker) reset(event.message || 'Worker error'); };
+    job.onmessage = ({data}) => {
+      if (job !== worker) return;
+      if (data.stage === 'error') return reset(data.message);
+      displayProgress(data);
+      if (data.stage === 'rendering') preview(data, file, example?.settings);
+    };
+    job.postMessage({file, fwhm, textureLimit});
+  } catch (error) { reset(error.message); }
+}
+if (app.example) {
+  byId('sample').hidden = false;
+  byId('exampleName').textContent = app.example.name;
+  byId('example').onclick = () => {
+    const bytes = Uint8Array.from(atob(app.example.data), char => char.charCodeAt(0));
+    start(new File([bytes], app.example.name), app.example);
+  };
+}
+byId('browse').onclick = () => byId('file').click();
+byId('file').onchange = event => start(event.target.files[0]);
+byId('cancel').onclick = () => reset();
+byId('open').onclick = () => {
+  byId('fwhm').value = '';
+  reset();
+};
+window.addEventListener('dragover', event => {
+  event.preventDefault();
+  if (!worker && !stage) document.body.classList.add('drag');
+});
+window.addEventListener('dragleave', event => {
+  if (!event.relatedTarget) document.body.classList.remove('drag');
+});
+window.addEventListener('drop', event => {
+  event.preventDefault();
+  document.body.classList.remove('drag');
+  start(event.dataTransfer.files[0]);
+});
+
+function dataURL(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function save(html) {
+  const viewer = stage.contentWindow.ivrViewer;
+  const buttons = actions.map(byId);
+  const button = byId(html ? 'htmlExport' : 'pngExport');
+  const original = button.textContent;
+  buttons.forEach(el => { el.disabled = true; });
+  button.textContent = t('Saving…', '保存中…');
+  byId('notice').textContent = '';
+  try {
+    const state = viewer.snapshot();
+    const blob = html ? new Blob([viewerHTML(current.config, await Promise.all(current.images.map(dataURL)), {viewState:state})],
+      {type:'text/html;charset=utf-8'}) : await viewer.capture();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = current.stem + '-ppv.' + (html ? 'html' : 'png');
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  } catch (error) {
+    byId('notice').textContent = error.message;
+  } finally {
+    button.textContent = original;
+    buttons.forEach(el => { el.disabled = false; });
+  }
+}
+byId('htmlExport').onclick = () => save(true);
+byId('pngExport').onclick = () => save(false);
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# The offline packer verifies the hashes of these vendored text files.
+src/interactive_volume_renderer/web/vendor/* text eol=lf
+*.fits binary
+*.pickle.gz binary

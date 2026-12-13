@@ -2,8 +2,9 @@
 
 from collections import defaultdict
 from dataclasses import replace
+import hashlib
+import json
 import math
-from types import SimpleNamespace
 
 import numpy as np
 
@@ -21,12 +22,14 @@ class Evolution:
         if domain is not None and min(domain) <= 0:
             raise ValueError("periodic_shape must be positive")
         self.paths = {}
+        self._fingerprint = hashlib.sha256()
         groups = defaultdict(list)
         for index, entry in enumerate(series.subcubes):
             # FrameSource only needs an opaque identity for invoking the loader.
             key = f"subcube {index}"
             self.paths[key] = entry
             cube = self.read(key)
+            self._fingerprint_cube(cube)
             snapshot, = integers((cube.snapshot,), "snapshot", 1)
             time = float(cube.time_myr)
             origin = integers(cube.origin, "origin", 3)
@@ -64,6 +67,22 @@ class Evolution:
         self.dimensions = tuple(int(size) for size in end - self.origin)
         if min(self.dimensions) < 2:
             raise ValueError("the evolution canvas must contain at least two voxel centers on every axis")
+        self.content_fingerprint = self._fingerprint.hexdigest()
+
+    def _fingerprint_cube(self, cube):
+        metadata = (
+            cube.snapshot,
+            float(cube.time_myr),
+            tuple(int(value) for value in cube.origin),
+            tuple(cube.rho.shape),
+        )
+        self._fingerprint.update(json.dumps(metadata, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+        for name in FIELDS:
+            array = np.ascontiguousarray(getattr(cube, name))
+            self._fingerprint.update(name.encode("ascii"))
+            self._fingerprint.update(str(array.dtype).encode("ascii"))
+            self._fingerprint.update(np.asarray(array.shape, dtype=np.int64).tobytes())
+            self._fingerprint.update(memoryview(array).cast("B"))
 
     def read(self, key):
         entry = self.paths[key]
@@ -97,8 +116,7 @@ class Evolution:
         if (cube.rho.shape != component.shape or tuple(cube.origin) != component.refpoint
                 or cube.snapshot != component.snapshot or float(cube.time_myr) != component.time_myr):
             raise ValueError(f"{key}: metadata changed between reads")
-        return SimpleNamespace(_data=cube.rho, masks={0: cube.mask}, _extra_data={
-            "Vx": cube.vx, "Vy": cube.vy, "Vz": cube.vz, "Bx": cube.Bx, "By": cube.By, "Bz": cube.Bz})
+        return cube
 
     def density(self, frame):
         canvas = np.zeros(self.dimensions, dtype=np.float32)
@@ -108,13 +126,13 @@ class Evolution:
             cube = self.load_fields(component.path)
             start = np.asarray(component.unwrapped_refpoint) - self.origin
             region = tuple(slice(i, i + n) for i, n in zip(start, component.shape))
-            mask = cube.masks[0]
+            mask = cube.mask
             if occupied is not None:
                 overlap = occupied[region] & mask
-                if not np.allclose(canvas[region][overlap], cube._data[overlap], rtol=1e-5, atol=1e-6):
+                if not np.allclose(canvas[region][overlap], cube.rho[overlap], rtol=1e-5, atol=1e-6):
                     raise ValueError(f"snapshot {frame.snapshot}: conflicting densities in overlapping masks")
                 occupied[region] |= mask
-            np.copyto(canvas[region], cube._data, where=mask)
+            np.copyto(canvas[region], cube.rho, where=mask)
         return canvas
 
 
