@@ -25,6 +25,8 @@
 
 Double-click **`fits-viewer.html`** in a recent desktop browser. Drop in `examples/14326812_U.fits` or choose your own observation. A background worker prepares the resolution nodes locally. Inspect the 3D volume, save a PNG or export the interactive observation as one offline HTML file. The observer needs no Python installation or server.
 
+Thank you to Mr. Zhuangzi for providing the example FITS cube `14326812_U.fits`.
+
 To build the reusable viewer from a checkout, run the following once. You can distribute the resulting file directly or serve it on a static site. See [FITS support and limits](docs/guide.md#browser-fits-viewer).
 
 ```bash
@@ -73,6 +75,8 @@ For your own data, prepare the subcubes, mask, vector fields and metadata before
 [在 VolVis 查看 ¹²CO(1–0) 观测示例或打开自己的 FITS](https://s-yuan137.github.io/volvis/PPV.html)。
 
 双击 **`fits-viewer.html`**，拖入 `examples/14326812_U.fits` 或自己的观测文件。浏览器在本机后台烘焙分辨率节点，完成后可旋转体数据、编辑不透明度，保存 PNG 或导出含全部节点的离线交互 HTML。观测者无需安装 Python 或启动服务。
+
+感谢 Mr. Zhuangzi 提供 FITS 示例数据立方体 `14326812_U.fits`。
 
 从源码构建时，在仓库根目录执行一次以下命令。生成的文件可以单独分发，也可以放在静态网站上。详见[支持范围和限制](docs/guide.md#浏览器-fits-查看器)。
 
