@@ -29,7 +29,8 @@ Thumbs.db
 *.[Ff][Ii][Tt][Ss].gz
 *.[Ff][Ii][Tt].gz
 *.[Ff][Tt][Ss].gz
-!examples/14326812_U.fits
+!examples/NGC2264_L_acorns_idx_32463_maksed_cube.fits
+/examples/interactive-fits-viewer-2026-12-13.json
 /demo-input/
 
 # IVR intermediate caches, bundles and local smoke tests

@@ -20,7 +20,7 @@ class PackTests(unittest.TestCase):
 
         marker = '<script type="application/json" id="resources">'
         resources = json.loads(html.split(marker, 1)[1].split("</script>", 1)[0])
-        self.assertNotIn("14326812_U", html)
+        self.assertNotIn("NGC2264_L_acorns_idx_32463_maksed_cube.fits", html)
         self.assertNotIn('href="../favicon.svg"', html)
         self.assertIn("data:text/javascript;base64,", resources["before"])
         self.assertIn("third-party-licenses", resources["before"])
@@ -35,8 +35,8 @@ class PackTests(unittest.TestCase):
 
     def test_fits_viewer_embeds_the_example_and_its_exported_settings(self):
         examples = Path(__file__).resolve().parents[1] / "examples"
-        fits_path = examples / "14326812_U.fits"
-        settings_path = examples / "interactive-fits-viewer-2026-12-13.json"
+        fits_path = examples / "NGC2264_L_acorns_idx_32463_maksed_cube.fits"
+        settings_path = examples / "NGC2264_L_acorns_idx_32463_viewer_settings.json"
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "PPV.html"
             build_fits_viewer(output, example_fits=fits_path, example_settings=settings_path)

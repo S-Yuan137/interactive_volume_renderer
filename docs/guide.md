@@ -66,7 +66,7 @@ Run `ivr fits-viewer` once after installing IVR. The default output is `fits-vie
 To reproduce the [VolVis PPV page](https://s-yuan137.github.io/volvis/PPV.html), embed the supplied observation and its display preset. The example is baked when a visitor chooses **View example**. Local FITS files can be opened from the same page.
 
 ```bash
-ivr fits-viewer --example-fits examples/14326812_U.fits --example-settings examples/interactive-fits-viewer-2026-12-13.json --output dist/PPV.html
+ivr fits-viewer --example-fits examples/NGC2264_L_acorns_idx_32463_maksed_cube.fits --example-settings examples/NGC2264_L_acorns_idx_32463_viewer_settings.json --output dist/PPV.html
 ```
 
 1. Optionally enter the measured instrument FWHM in km/s **before** choosing a file. Leave it blank if unknown. Select or drop an uncompressed FITS image. Only the selected file is read. Cancel stops the worker. The browser cannot scan arbitrary local paths.
@@ -74,17 +74,17 @@ ivr fits-viewer --example-fits examples/14326812_U.fits --example-settings examp
 3. The browser starts paused at the finest allowed resolution. Scrub or press Space to loop. Click −/+ to adjust the dwell interval. The same V extent is used throughout. FITS box height equals the geometric mean of the two displayed sky-plane lengths. This changes display geometry only. The velocity grid, km/s labels and sky-plane aspect are preserved.
 4. Save PNG captures the 3D canvas without the HTML controls or text overlays. Export offline HTML includes the display atlases, selected header metadata, opacity, viewpoint and resolution nodes. It reopens paused on the selected node. The atlases are quantized to 8 bits using one intensity range. Keep the original FITS for analysis. Sharing an exported HTML shares the displayed observation.
 
-Browser baking limits the input to 16,777,216 voxels, the atlas edge to the lesser of 8192 and the GPU texture limit, and the ray marcher to 1024 steps. The node count is capped at 24 and reduced on larger inputs to bound memory. The sample has 20 nodes from 22 to 3 bins. For larger data, select a smaller region or use the Python pipeline, which shares the renderer limits.
+Browser baking limits the input to 16,777,216 voxels, the atlas edge to the lesser of 8192 and the GPU texture limit, and the ray marcher to 1024 steps. The node count is capped at 24 and reduced on larger inputs to bound memory. The sample has 24 nodes from 57 to 3 bins. For larger data, select a smaller region or use the Python pipeline, which shares the renderer limits.
 
 ### PPV cubes
 
 Observed PPV supports FITS and NPZ. FITS data uses its WCS spectral axis and is normalized into **XYZ array order**, with velocity on Z. The reader supports separable, linear velocity or frequency axes, converts frequency through the selected Doppler convention, and flips descending axes so velocity increases along Z. NPZ data contains `intensity[X,Y,V]`, `v_start_kms` and positive `bin_width_kms` scalars. Bin zero is centered at `v_start_kms`. `systemic_velocity_kms` is an optional display reference. `scalar_units` labels the intensity color bar, and `bin_quantity` accepts `per_bin` or `integrated`.
 
-For FITS data, IVR reads the spectral line, brightness unit, rest frequency, beam, spectral frame and channel spacing from the header when present. Channel spacing is a sampling interval, not an instrumental spectral FWHM. The bundled `14326812_U.fits` header has no instrumental FWHM, so IVR uses its channel spacing as a clearly labeled minimum bin-width assumption. Supply the measured instrument FWHM with `--native-resolution-kms` when known. Observed data does not use MHD emitter or thermal-motion settings. Coarser nodes apply Gaussian convolution as needed, then rebin over the full spectral window while preserving invalid-pixel masks. Each resolution is stored as an atlas PNG for direct scrubbing.
+For FITS data, IVR reads the spectral line, brightness unit, rest frequency, beam, spectral frame and channel spacing from the header when present. Channel spacing is a sampling interval, not an instrumental spectral FWHM. The bundled `NGC2264_L_acorns_idx_32463_maksed_cube.fits` header has no instrumental FWHM, so IVR uses its channel spacing as a clearly labeled minimum bin-width assumption. Supply the measured instrument FWHM with `--native-resolution-kms` when known. Observed data does not use MHD emitter or thermal-motion settings. Coarser nodes apply Gaussian convolution as needed, then rebin over the full spectral window while preserving invalid-pixel masks. Each resolution is stored as an atlas PNG for direct scrubbing.
 
 ```bash
 python examples/read_fits.py
-ivr bake-ppv --fits examples/14326812_U.fits --output observed-ppv
+ivr bake-ppv --fits examples/NGC2264_L_acorns_idx_32463_maksed_cube.fits --output observed-ppv
 ```
 
 The PPV timeline marks each resolution node. Playback loops through nodes using the selected dwell interval, and pause holds the current node. The plus/minus controls change dwell time in 0.5-second steps with a 0.5-second minimum. Use `--systemic-velocity-kms VALUE` to set the v-center reference.
@@ -157,7 +157,7 @@ CoreFinder 随 IVR 一并作为必需依赖安装。PyPI 包名为 `corefinder3d
 下面的命令可重建 [VolVis PPV 页面](https://s-yuan137.github.io/volvis/PPV.html)，把观测样例和显示预设嵌入 HTML。用户点 **查看示例** 时在本机烘焙，也可直接打开自己的 FITS。
 
 ```bash
-ivr fits-viewer --example-fits examples/14326812_U.fits --example-settings examples/interactive-fits-viewer-2026-12-13.json --output dist/PPV.html
+ivr fits-viewer --example-fits examples/NGC2264_L_acorns_idx_32463_maksed_cube.fits --example-settings examples/NGC2264_L_acorns_idx_32463_viewer_settings.json --output dist/PPV.html
 ```
 
 1. 已知仪器谱线 FWHM 时，在选择文件前填入 km/s 数值。未知时留空。选择或拖入未压缩的 FITS 文件，浏览器只读取你选中的文件，不能直接遍历本机路径。点取消可终止后台任务。
@@ -165,17 +165,17 @@ ivr fits-viewer --example-fits examples/14326812_U.fits --example-settings examp
 3. 初始停在允许的最高分辨率。拖动选择节点，空格循环播放或暂停，−/+ 调整停留时间。FITS 的 V 轴显示高度取天球平面两边显示长度的几何平均值，切换节点时高度不变。此设置只影响显示，保留原始速度网格、km/s 标定和天球平面的宽高比。
 4. 保存 PNG 会截取三维画布，不含 HTML 控件与文字浮层。导出离线 HTML 会带上显示图集、部分表头元数据、当前不透明度、视角与全部分辨率节点，重开时停在所选节点。图集用统一的强度范围量化至 8 位。定量分析请保留原始 FITS，分享导出 HTML 时请注意其中包含观测内容。
 
-浏览器入口限制为 16,777,216 个体素，图集边长上限取 8192 与 GPU 纹理上限中的较小值，光线步进上限为 1024。最多生成 24 档，大数据会进一步减少节点以控制内存。随附样例从 22 到 3 个 bin 共 20 档。更大数据可先裁出感兴趣区域或用 Python 管线处理，两者受相同的渲染器限制。
+浏览器入口限制为 16,777,216 个体素，图集边长上限取 8192 与 GPU 纹理上限中的较小值，光线步进上限为 1024。最多生成 24 档，大数据会进一步减少节点以控制内存。随附样例从 57 到 3 个 bin 共 24 档。更大数据可先裁出感兴趣区域或用 Python 管线处理，两者受相同的渲染器限制。
 
 ### PPV 数据立方体
 
 观测 PPV 可使用 FITS 或 NPZ。FITS 根据 WCS 光谱轴转换为 **XYZ 数组顺序**，Z 轴是速度。当前读取器支持可分离的线性速度/频率光谱轴，并可将降序速度轴翻转为递增。NPZ 包含 `intensity[X,Y,V]`、`v_start_kms` 与正值 `bin_width_kms` 标量。第 0 个 bin 中心对应 `v_start_kms`。`systemic_velocity_kms` 是可选的显示参考，`scalar_units` 标记强度色标，`bin_quantity` 可为 `per_bin` 或 `integrated`。
 
-FITS 的谱线、亮度单位、静止频率、beam、光谱参考系和通道间距会从头文件读取。通道间距是采样间隔，不代表仪器光谱 FWHM。随附的 `14326812_U.fits` 没有仪器 FWHM 信息，因此 IVR 会明确将通道间距作为最低 bin width 假设。已知仪器响应时用 `--native-resolution-kms` 提供实测 FWHM。观测数据不会套用 MHD 的 emitter 或 thermal-motion 模型。调粗分辨率时按需高斯卷积后，在全谱范围内重分箱，并保留无效像素 mask。每个分辨率存为独立的 atlas PNG，拖动时直接显示对应节点。
+FITS 的谱线、亮度单位、静止频率、beam、光谱参考系和通道间距会从头文件读取。通道间距是采样间隔，不代表仪器光谱 FWHM。随附的 `NGC2264_L_acorns_idx_32463_maksed_cube.fits` 没有仪器 FWHM 信息，因此 IVR 会明确将通道间距作为最低 bin width 假设。已知仪器响应时用 `--native-resolution-kms` 提供实测 FWHM。观测数据不会套用 MHD 的 emitter 或 thermal-motion 模型。调粗分辨率时按需高斯卷积后，在全谱范围内重分箱，并保留无效像素 mask。每个分辨率存为独立的 atlas PNG，拖动时直接显示对应节点。
 
 ```bash
 python examples/read_fits.py
-ivr bake-ppv --fits examples/14326812_U.fits --output observed-ppv
+ivr bake-ppv --fits examples/NGC2264_L_acorns_idx_32463_maksed_cube.fits --output observed-ppv
 ```
 
 PPV 时间轴显示每个分辨率节点。播放按设定停留时间逐档循环，暂停时停在当前节点。加减按钮每次调整 0.5 秒，最短停留时间为 0.5 秒。用 `--systemic-velocity-kms VALUE` 设置 v-center 参考速度。

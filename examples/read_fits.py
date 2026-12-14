@@ -10,7 +10,7 @@ from interactive_volume_renderer.ppv import load_ppv_fits
 
 
 def main() -> int:
-    sample = Path(__file__).with_name("14326812_U.fits")
+    sample = Path(__file__).with_name("NGC2264_L_acorns_idx_32463_maksed_cube.fits")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", nargs="?", type=Path, default=sample,
                         help=f"FITS image cube (default: {sample})")

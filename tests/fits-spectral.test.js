@@ -18,21 +18,24 @@ function compare(values, reference) {
   });
 }
 
-test('FITS sample retains its velocity span and matches Python at the center of the image', async () => {
-  const bytes = fs.readFileSync(path.join(__dirname, '../examples/14326812_U.fits'));
+test('FITS sample retains its velocity span and matches Python at a partially masked pixel', async () => {
+  const bytes = fs.readFileSync(path.join(__dirname, '../examples/NGC2264_L_acorns_idx_32463_maksed_cube.fits'));
   const cube = await readFits(new Blob([bytes]));
   const nodes = resolutionNodes(cube);
-  assert.equal(nodes.length, 20);
+  assert.equal(nodes.length, 24);
+  assert.equal(nodes[0].count, 57);
+  assert.equal(nodes.at(-1).count, 3);
   nodes.forEach(({count, widthKms}, i) => {
-    assert.equal(count, 22 - i);
-    assert.ok(Math.abs(count * widthKms - 22 * 0.1587376445532) < 1e-10);
+    assert.ok(i === 0 || count < nodes[i - 1].count);
+    assert.ok(Math.abs(count * widthKms - 57 * 0.1660404205322) < 1e-10);
   });
   assert.equal(rebinSpectrumCube(cube, nodes[0]), cube.data);
   const coarse = rebinSpectrumCube(cube, nodes.at(-1));
-  const start = (91 * cube.nx + 117) * cube.nz;
-  // Reference spectrum from pipeline._PPVResolutionFrames at [117, 91, :].
-  compare(coarse.subarray(start, start + 22), [
-    ...Array(7).fill(0.71435231), ...Array(8).fill(3.82259655), ...Array(7).fill(0.82739651),
+  const start = (16 * cube.nx + 5) * cube.nz;
+  assert.equal(cube.data.subarray(start, start + cube.nz).filter(Number.isFinite).length, 11);
+  // Reference spectrum from pipeline._PPVResolutionFrames at [5, 16, :].
+  compare(coarse.subarray(start, start + cube.nz), [
+    ...Array(19).fill(1.61475885), ...Array(19).fill(3.86827350), ...Array(19).fill(4.49915028),
   ]);
 });
 

@@ -24,23 +24,23 @@ function image(overrides, data = new Uint8Array([1, 2, 3, 4, 5, 6])) {
 }
 
 test('sample matches every big-endian FITS sample in spectrum-contiguous layout', async () => {
-  const bytes = fs.readFileSync(path.join(__dirname, '../examples/14326812_U.fits'));
+  const bytes = fs.readFileSync(path.join(__dirname, '../examples/NGC2264_L_acorns_idx_32463_maksed_cube.fits'));
   const cube = await readFits(new Blob([bytes]));
   const {nx, ny, nz, data, observation} = cube;
-  assert.deepEqual([nx, ny, nz], [235, 182, 22]);
-  assert.equal(cube.units, 'K (T_MB)');
-  assert.equal(observation.line, '12CO(1-0)');
-  assert.equal(observation.rest_frequency_hz, 115271202000);
+  assert.deepEqual([nx, ny, nz], [83, 77, 57]);
+  assert.equal(cube.units, 'input units');
+  assert.equal(observation.line, null);
+  assert.equal(observation.rest_frequency_hz, 110201353000);
   assert.equal(observation.instrumental_resolution_fwhm_kms, null);
   assert.equal(observation.header_velocity_reference_kms, null);
-  assert.equal(observation.invalid_voxel_count, 0);
-  assert.ok(Math.abs(cube.vStartKms - 4.60339169204) < 1e-9);
-  assert.equal(cube.binWidthKms, 0.1587376445532);
-  assert.equal(cube.min, Math.fround(-2.3687453));
-  assert.equal(cube.max, Math.fround(11.463152));
+  assert.equal(observation.invalid_voxel_count, 332577);
+  assert.ok(Math.abs(cube.vStartKms + 6.641616821288) < 1e-9);
+  assert.equal(cube.binWidthKms, 0.1660404205322);
+  assert.equal(cube.min, Math.fround(-0.78358376));
+  assert.equal(cube.max, Math.fround(9.6377535));
   for (let xy = 0; xy < nx * ny; xy++) {
     for (let v = 0; v < nz; v++) {
-      const offset = 2 * 2880 + 4 * (v * nx * ny + xy);
+      const offset = 2880 + 4 * (v * nx * ny + xy);
       assert.equal(data[xy * nz + v], bytes.readFloatBE(offset));
     }
   }

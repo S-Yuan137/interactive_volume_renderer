@@ -167,14 +167,18 @@ class PPVTests(unittest.TestCase):
 
     @unittest.skipIf(fits is None, "Astropy is required for FITS tests")
     def test_sample_fits_cube_has_inferred_axis_metadata(self):
-        sample_path = Path(__file__).parents[1] / "examples" / "14326812_U.fits"
+        sample_path = Path(__file__).parents[1] / "examples" / "NGC2264_L_acorns_idx_32463_maksed_cube.fits"
 
         cube = load_ppv_fits(sample_path)
 
-        self.assertEqual(cube.intensity.shape, (235, 182, 22))
-        self.assertAlmostEqual(cube.v_start_kms, 4.60339169204, places=7)
-        self.assertAlmostEqual(cube.bin_width_kms, 0.1587376445532, places=9)
-        self.assertEqual(cube.observation["line"], "12CO(1-0)")
+        self.assertEqual(cube.intensity.shape, (83, 77, 57))
+        self.assertAlmostEqual(cube.v_start_kms, -6.641616821288, places=7)
+        self.assertAlmostEqual(cube.bin_width_kms, 0.1660404205322, places=9)
+        self.assertEqual(cube.scalar_units, "input units")
+        self.assertIsNone(cube.observation["line"])
+        self.assertEqual(cube.observation["rest_frequency_hz"], 110201353000)
+        self.assertEqual(cube.observation["invalid_voxel_count"], 332577)
+        self.assertEqual(np.count_nonzero(cube.valid_mask), 31710)
         self.assertIsNone(cube.observation["instrumental_resolution_fwhm_kms"])
 
     @unittest.skipIf(fits is None, "Astropy is required for FITS tests")

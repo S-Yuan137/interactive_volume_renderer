@@ -1,14 +1,13 @@
 {
   "format": "interactive-mhd-viewer-settings",
   "version": 1,
-  "exportedAt": "2026-12-13T13:04:57.754Z",
   "settings": {
     "opacityPreset": "custom",
     "lastNamedDensityPreset": "onion_shells",
     "opacityPoints": [
       [
         0,
-        0.08728948629127353
+        0
       ],
       [
         0.01,
@@ -96,7 +95,7 @@
     "customOpacityPoints": [
       [
         0,
-        0.08728948629127353
+        0
       ],
       [
         0.01,
@@ -187,6 +186,6 @@
     "ppvTemperatureK": 0,
     "ppvMolecularMassAmu": 27.994915,
     "ppvSystemicVelocityKms": 0,
-    "ppvSettingsScope": "[\"observed\",\"FITS\",\"12CO(1-0)\",115271202000,[235,182,22],4.6033916920428,0.1587376445532,[-2.3687453269958496,11.463151931762695],\"K (T_MB)\",0]"
+    "ppvSettingsScope": "[\"observed\",\"FITS\",null,110201353000,[83,77,57],-6.641616821288,0.1660404205322,[-0.7835837602615356,9.6377534866333],\"input units\",0]"
   }
 }
