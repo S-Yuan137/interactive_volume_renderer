@@ -48,7 +48,8 @@ brick_indirection.png
 **/frames/frame-*.png
 *.webm
 
-# Distributable HTML and user exports
+# Local legacy preview and user exports
+/docs/images/clump-preview.webp
 /fits-viewer.html
 /standalone.html
 /*-standalone.html
